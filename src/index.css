@@ -1,0 +1,61 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  html {
+    scroll-behavior: smooth;
+    font-family: 'Plus Jakarta Sans', system-ui, sans-serif;
+  }
+}
+
+/* Custom Earthy & Organic Scrollbar */
+::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+::-webkit-scrollbar-track {
+  background: #f4f1ea;
+}
+::-webkit-scrollbar-thumb {
+  background: #a3b18a;
+  border-radius: 4px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: #588157;
+}
+
+/* Eco glow and soft leaf shadows */
+.eco-card-shadow {
+  box-shadow: 0 4px 20px -2px rgba(46, 125, 50, 0.08), 0 2px 6px -1px rgba(0, 0, 0, 0.04);
+}
+
+.eco-card-hover {
+  transition: all 0.25s cubic-bezier(0.16, 1, 0.3, 1);
+}
+.eco-card-hover:hover {
+  transform: translateY(-4px);
+  box-shadow: 0 12px 30px -4px rgba(46, 125, 50, 0.15), 0 4px 10px -2px rgba(0, 0, 0, 0.05);
+}
+
+/* Subtle background textures */
+.bg-eco-dots {
+  background-image: radial-gradient(#d1dcbf 1px, transparent 1px);
+  background-size: 24px 24px;
+}
+
+.bg-eco-subtle {
+  background: linear-gradient(135deg, #fbfbf8 0%, #f4f7f0 100%);
+}
+
+.badge-eco-green {
+  background: #ecfdf5;
+  color: #065f46;
+  border: 1px solid #a7f3d0;
+}
+
+.badge-eco-earth {
+  background: #fef3c7;
+  color: #92400e;
+  border: 1px solid #fde68a;
+}
