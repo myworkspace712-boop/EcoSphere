@@ -120,8 +120,8 @@ export const CompanyDetailModal: React.FC = () => {
             
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
               <div className="p-3 bg-stone-50 rounded-xl border border-stone-200">
-                <span className="text-[10px] text-stone-500 uppercase font-bold block">Entity Registration</span>
-                <span className="font-semibold text-stone-800">{company.usEinNumber}</span>
+                <span className="text-[10px] text-stone-500 uppercase font-bold block">Verification Status</span>
+                <span className="font-semibold text-stone-800">Verified Eco Partner</span>
                 <span className="text-[10px] text-emerald-700 block mt-1">✓ Active Good Standing Confirmed</span>
               </div>
 
@@ -142,7 +142,7 @@ export const CompanyDetailModal: React.FC = () => {
             </div>
           </div>
 
-          {/* Products made by this USA company */}
+          {/* Products made by this eco company */}
           <div className="space-y-3 pt-2">
             <div className="flex items-center justify-between">
               <h4 className="font-serif text-sm font-bold text-forest-950">
@@ -167,7 +167,7 @@ export const CompanyDetailModal: React.FC = () => {
                   <button
                     onClick={() => addToCart(p, 1)}
                     className="p-1.5 bg-emerald-800 text-white rounded-lg hover:bg-emerald-700 transition"
-                    title="Add to cart"
+                    title="Add to bag"
                   >
                     <ShoppingBag className="w-3.5 h-3.5" />
                   </button>

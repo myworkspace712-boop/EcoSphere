@@ -161,8 +161,8 @@ export const ContactUsPage: React.FC = () => {
                     <MapPin className="w-4 h-4" />
                   </div>
                   <div>
-                    <div className="font-bold text-stone-900">EcoSphere Headquarters</div>
-                    <div className="text-stone-600 mt-0.5">Portland, Oregon, USA</div>
+                    <div className="font-bold text-stone-900">Global Marketplace</div>
+                    <div className="text-stone-600 mt-0.5">Worldwide Eco Partner Network</div>
                     <div className="text-[11px] text-stone-400 mt-0.5">Serving 45+ international destinations</div>
                   </div>
                 </div>
@@ -173,7 +173,7 @@ export const ContactUsPage: React.FC = () => {
                   </div>
                   <div>
                     <div className="font-bold text-stone-900">Support Hours</div>
-                    <div className="text-stone-600 mt-0.5">Monday – Friday, 9:00 AM – 6:00 PM PST</div>
+                    <div className="text-stone-600 mt-0.5">Monday – Friday, 9:00 AM – 6:00 PM UTC</div>
                     <div className="text-[11px] text-stone-400 mt-0.5">Average response time under 24 hours</div>
                   </div>
                 </div>
@@ -183,7 +183,7 @@ export const ContactUsPage: React.FC = () => {
             <div className="bg-emerald-50/80 rounded-2xl p-5 border border-emerald-200 text-xs text-emerald-950 space-y-2">
               <div className="font-bold">Are you a certified eco-friendly brand?</div>
               <p className="text-emerald-900/90 leading-relaxed">
-                Select <strong>Verified Brand Application</strong> in the form and share your sustainability certifications (B-Corp, GOTS, USDA Organic, or Zero Waste) to start onboarding.
+                Select <strong>Verified Brand Application</strong> in the form and share your sustainability certifications (B-Corp, GOTS, Certified Organic, or Zero Waste) to start onboarding.
               </p>
             </div>
           </aside>

@@ -49,10 +49,11 @@ export interface Company {
   logo: string;
   coverImage: string;
   certifications: EcoCertification[];
-  auditStatus: 'VERIFIED_USA_ECO' | 'PENDING_REVIEW' | 'FLAGGED';
+  auditStatus: 'VERIFIED_ECO' | 'VERIFIED_USA_ECO' | 'PENDING_REVIEW' | 'FLAGGED';
   auditScore: number; // 0 - 100
   sustainabilityReportUrl?: string;
-  usEinNumber: string; // Proof of USA registered entity
+  usEinNumber?: string;
+  registrationNumber?: string;
   carbonNeutralSince: number;
   featured?: boolean;
 }
@@ -88,7 +89,7 @@ export interface Product {
   co2OffsetKg: number;
   featured?: boolean;
   bestSeller?: boolean;
-  countryOfOrigin: 'USA'; // Strictly USA
+  countryOfOrigin?: string;
   createdAt?: string;
 }
 

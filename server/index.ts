@@ -859,7 +859,7 @@ app.post('/api/companies', (req, res) => {
   const newCompany: Company = {
     ...body,
     id,
-    auditStatus: body.auditStatus || 'VERIFIED_USA_ECO',
+    auditStatus: body.auditStatus || 'VERIFIED_ECO',
     auditScore: body.auditScore || 96
   };
 
@@ -884,8 +884,8 @@ app.patch('/api/companies/:id/status', (req, res) => {
       companyId: updated.id,
       inspector: 'Admin System Auditor',
       criteriaChecked: 'Status Update & Eco Registration Compliance',
-      complianceRating: status === 'VERIFIED_USA_ECO' ? 100 : status === 'FLAGGED' ? 45 : 75,
-      status: status === 'VERIFIED_USA_ECO' ? 'PASSED' : status === 'FLAGGED' ? 'FLAGGED' : 'IN_REVIEW',
+      complianceRating: status === 'VERIFIED_ECO' || status === 'VERIFIED_USA_ECO' ? 100 : status === 'FLAGGED' ? 45 : 75,
+      status: status === 'VERIFIED_ECO' || status === 'VERIFIED_USA_ECO' ? 'PASSED' : status === 'FLAGGED' ? 'FLAGGED' : 'IN_REVIEW',
       notes: notes,
       verificationEvidence: `Audited at ${new Date().toLocaleDateString()}`
     });
@@ -1050,7 +1050,7 @@ app.post('/api/admin/products', adminAuth, async (req, res) => {
       packagingType: '100% Recycled Kraft Paper',
       plasticSavedLbs: 1.5,
       co2OffsetKg: 3.0,
-      countryOfOrigin: 'USA',
+      countryOfOrigin: typeof body.countryOfOrigin === 'string' && body.countryOfOrigin.trim() ? body.countryOfOrigin.trim() : 'Global',
       createdAt: new Date().toISOString()
     };
 
@@ -1095,7 +1095,7 @@ app.post('/api/products', (req, res) => {
   const newProduct: Product = {
     ...body,
     id,
-    countryOfOrigin: 'USA',
+    countryOfOrigin: body.countryOfOrigin || 'Global',
     rating: body.rating || 5.0,
     reviewCount: body.reviewCount || 1
   };
@@ -1123,7 +1123,10 @@ app.delete('/api/products/:id', (req, res) => {
 });
 
 // ==================== ORDERS API ====================
-function generateUniqueOrderIdentifiers(): { id: string; orderNumber: string } {
+const issuedOrderIds = new Set<string>();
+const issuedOrderNumbers = new Set<string>();
+
+async function generateUniqueOrderIdentifiers(): Promise<{ id: string; orderNumber: string }> {
   const existingOrders = db.getOrders();
   const existingIds = new Set(existingOrders.map((o) => o.id));
   const existingNumbers = new Set(existingOrders.map((o) => o.orderNumber));
@@ -1133,13 +1136,19 @@ function generateUniqueOrderIdentifiers(): { id: string; orderNumber: string } {
   let id = '';
   do {
     id = `ord-${crypto.randomUUID()}`;
-  } while (existingIds.has(id));
+  } while (existingIds.has(id) || issuedOrderIds.has(id));
+  issuedOrderIds.add(id);
 
   let orderNumber = '';
   do {
-    const suffix = crypto.randomBytes(4).toString('hex').toUpperCase();
-    orderNumber = `ECO-US-${dateStamp}-${suffix}`;
-  } while (existingNumbers.has(orderNumber));
+    const uniqueToken = crypto.randomUUID().replace(/-/g, '').slice(0, 12).toUpperCase();
+    orderNumber = `ECO-${dateStamp}-${uniqueToken}`;
+  } while (
+    existingNumbers.has(orderNumber) ||
+    issuedOrderNumbers.has(orderNumber) ||
+    (await db.hasOrderNumberAsync(orderNumber))
+  );
+  issuedOrderNumbers.add(orderNumber);
 
   return { id, orderNumber };
 }
@@ -1222,7 +1231,7 @@ app.post('/api/orders', async (req, res) => {
     return res.status(400).json({ error: 'Customer name and order items are required.' });
   }
 
-  const { id, orderNumber } = generateUniqueOrderIdentifiers();
+  const { id, orderNumber } = await generateUniqueOrderIdentifiers();
   const matchedDest = WORLDWIDE_DESTINATIONS.find((d) => d.name === body.destinationCountry);
   const destCode = matchedDest?.code || 'US';
 
@@ -1482,7 +1491,7 @@ app.post('/api/payments/create-payment-intent', async (req, res) => {
         ? customerEmail.trim()
         : 'eco.customer@worldwide.com';
 
-    const { id: uniqueOrderId, orderNumber: uniqueOrderNumber } = generateUniqueOrderIdentifiers();
+    const { id: uniqueOrderId, orderNumber: uniqueOrderNumber } = await generateUniqueOrderIdentifiers();
 
     const basePendingOrder: Omit<Order, 'subOrders'> = {
       id: uniqueOrderId,
@@ -1744,8 +1753,8 @@ app.post('/api/audits', (req, res) => {
     return res.status(404).json({ error: 'Company not found' });
   }
 
-  const isUsRegistered = comp.headquarters.toLowerCase().includes('usa') || Boolean(comp.state);
-  const score = isUsRegistered ? 98 : 45;
+  const hasRegisteredLocation = Boolean(comp.headquarters && comp.headquarters.trim());
+  const score = hasRegisteredLocation ? 98 : 45;
   const status = score >= 90 ? 'PASSED' : 'FLAGGED';
 
   const newAudit: AuditRecord = {
@@ -1758,11 +1767,11 @@ app.post('/api/audits', (req, res) => {
     complianceRating: score,
     status,
     notes: notes || 'Verified compliance across packaging, non-toxic formulations, and living-wage labor.',
-    verificationEvidence: `Audit Registry ID: #VER-USA-${Date.now().toString().slice(-6)}`
+    verificationEvidence: `Audit Registry ID: #VER-ECO-${Date.now().toString().slice(-6)}`
   };
 
   const saved = db.addAudit(newAudit);
-  db.updateCompanyStatus(companyId, status === 'PASSED' ? 'VERIFIED_USA_ECO' : 'FLAGGED', score);
+  db.updateCompanyStatus(companyId, status === 'PASSED' ? 'VERIFIED_ECO' : 'FLAGGED', score);
 
   res.status(201).json(saved);
 });
@@ -1779,7 +1788,7 @@ app.get('/api/stats', (req, res) => {
 
   const stats: AdminStats = {
     totalRevenueUsd: totalRev,
-    activeUsBrands: companies.filter((c) => c.auditStatus === 'VERIFIED_USA_ECO').length,
+    activeUsBrands: companies.filter((c) => c.auditStatus === 'VERIFIED_ECO' || c.auditStatus === 'VERIFIED_USA_ECO').length,
     verifiedProducts: products.length,
     worldwideOrdersCount: orders.length + 1840,
     plasticSavedLbsCumulative: plasticEliminated,

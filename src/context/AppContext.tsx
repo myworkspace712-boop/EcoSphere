@@ -897,7 +897,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       }
       return [...prev, { product, quantity }];
     });
-    showToast('Added to Eco Cart', `${quantity}x ${product.name} from ${product.companyName}`, 'success');
+    showToast('Added to Bag', `${quantity}x ${product.name} from ${product.companyName}`, 'success');
   };
 
   const updateCartQuantity = (productId: string, quantity: number) => {
@@ -914,7 +914,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
   const removeFromCart = (productId: string) => {
     setCart((prev) => prev.filter((item) => item.product.id !== productId));
-    showToast('Removed from Cart', 'Item removed', 'info');
+    showToast('Removed from Bag', 'Item removed', 'info');
   };
 
   const clearCart = () => setCart([]);
@@ -1165,7 +1165,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       complianceRating: score,
       status: 'PASSED',
       notes: notes || 'Verified supply chain and zero single-use plastics.',
-      verificationEvidence: `Audit Registry ID: #VER-USA-${Date.now().toString().slice(-6)}`
+      verificationEvidence: `Audit Registry ID: #VER-ECO-${Date.now().toString().slice(-6)}`
     };
     setAuditLogs((prev) => [newLog, ...prev]);
     showToast('Eco Audit Complete', `${comp.name} scored ${score}/100`, 'success');
@@ -1237,11 +1237,20 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       console.warn('Backend order placement failed, saving locally:', e);
     }
 
+    const existingOrderNumbers = new Set(orders.map((o) => o.orderNumber));
+    const dateStamp = new Date().toISOString().slice(0, 10).replace(/-/g, '');
     const fallbackId =
       typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
         ? `ord-${crypto.randomUUID()}`
         : `ord-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
-    const fallbackOrderNumber = `ECO-US-${new Date().toISOString().slice(0, 10).replace(/-/g, '')}-${Math.random().toString(16).slice(2, 10).toUpperCase()}`;
+    let fallbackOrderNumber = '';
+    do {
+      const token =
+        typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
+          ? crypto.randomUUID().replace(/-/g, '').slice(0, 12).toUpperCase()
+          : `${Date.now().toString(36).toUpperCase()}${Math.random().toString(16).slice(2, 10).toUpperCase()}`;
+      fallbackOrderNumber = `ECO-${dateStamp}-${token}`;
+    } while (existingOrderNumbers.has(fallbackOrderNumber));
     const fallbackDate = new Date().toISOString().split('T')[0];
     const fallbackTracking = `${dest.code}-CARB-ZERO-${Math.floor(100000 + Math.random() * 900000)}`;
 
@@ -1414,7 +1423,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   // Cumulative Admin Stats
   const stats: AdminStats = {
     totalRevenueUsd: orders.reduce((sum, o) => sum + o.total, 0) + 142850,
-    activeUsBrands: companies.filter((c) => c.auditStatus === 'VERIFIED_USA_ECO').length,
+    activeUsBrands: companies.filter((c) => c.auditStatus === 'VERIFIED_ECO' || c.auditStatus === 'VERIFIED_USA_ECO').length,
     verifiedProducts: products.length,
     worldwideOrdersCount: orders.length + 1840,
     plasticSavedLbsCumulative: orders.reduce((sum, o) => sum + o.plasticEliminatedLbs, 0) + 312450,

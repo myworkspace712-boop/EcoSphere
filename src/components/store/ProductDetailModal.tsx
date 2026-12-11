@@ -78,7 +78,7 @@ export const ProductDetailModal: React.FC = () => {
               </div>
             )}
 
-            {/* US Brand Attribution Card */}
+            {/* Brand Attribution Card */}
             {company && (
               <div className="bg-white p-3.5 rounded-xl border border-stone-200 text-xs flex items-center justify-between">
                 <div>
@@ -211,7 +211,7 @@ export const ProductDetailModal: React.FC = () => {
                   className="flex-1 bg-forest-900 hover:bg-forest-800 text-white font-bold text-xs sm:text-sm py-3 px-4 rounded-xl shadow-lg transition flex items-center justify-center gap-2"
                 >
                   <ShoppingBag className="w-4 h-4 text-emerald-300" />
-                  <span>Add to Cart • {formatPrice(product.price * quantity)}</span>
+                  <span>Add to Bag • {formatPrice(product.price * quantity)}</span>
                 </button>
               </div>
 

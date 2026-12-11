@@ -59,7 +59,7 @@ export const ProductCard: React.FC<ProductCardProps> = ({ product }) => {
       {/* Content Section */}
       <div className="p-4 flex-1 flex flex-col justify-between space-y-3">
         <div className="space-y-1.5">
-          {/* US Company Name & Verification */}
+          {/* Company Name & Verification */}
           <div className="flex items-center justify-between text-xs">
             <button
               onClick={() => company && setSelectedCompanyModal(company)}
@@ -99,7 +99,7 @@ export const ProductCard: React.FC<ProductCardProps> = ({ product }) => {
           <button
             onClick={() => addToCart(product, 1)}
             className="bg-emerald-800 hover:bg-emerald-700 text-white p-2.5 rounded-xl font-bold text-xs transition flex items-center gap-1.5 shadow-sm active:scale-95"
-            title="Add to cart"
+            title="Add to bag"
           >
             <ShoppingBag className="w-4 h-4" />
             <span className="hidden sm:inline">Add</span>

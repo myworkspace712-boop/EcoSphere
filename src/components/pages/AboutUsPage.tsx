@@ -70,7 +70,7 @@ export const AboutUsPage: React.FC = () => {
             </div>
             <h3 className="font-serif text-lg font-bold text-forest-950">Strict Independent Auditing</h3>
             <p className="text-xs sm:text-sm text-stone-600 leading-relaxed">
-              We verify B-Corp, GOTS Organic, USDA Organic, Cradle to Cradle, and 1% For The Planet credentials directly with manufacturers so you never have to second-guess sustainability claims.
+              We verify B-Corp, GOTS Organic, Certified Organic, Cradle to Cradle, and 1% For The Planet credentials directly with manufacturers so you never have to second-guess sustainability claims.
             </p>
           </div>
 

@@ -54,7 +54,6 @@ export const AuthPage: React.FC = () => {
   const [confirmPassword, setConfirmPassword] = useState('');
   const [passwordError, setPasswordError] = useState('');
   const [name, setName] = useState('');
-  const [country, setCountry] = useState('United States');
   const [isLoading, setIsLoading] = useState(false);
   const [isVerifying, setIsVerifying] = useState(false);
   const [pendingVerification, setPendingVerification] = useState<{
@@ -106,7 +105,7 @@ export const AuthPage: React.FC = () => {
   const isFormComplete =
     mode === 'signin'
       ? Boolean(email.trim() && password.trim())
-      : Boolean(name.trim() && email.trim() && password.trim() && confirmPassword.trim() && country.trim());
+      : Boolean(name.trim() && email.trim() && password.trim() && confirmPassword.trim());
 
   useEffect(() => {
     if (currentUser || pendingVerification) return;
@@ -185,7 +184,7 @@ export const AuthPage: React.FC = () => {
     }
     setPasswordError('');
     setIsLoading(true);
-    const result = await register(name, email, password, country);
+    const result = await register(name, email, password, 'Global');
     setIsLoading(false);
     if (result.success && result.verificationToken) {
       setPendingVerification({
@@ -690,26 +689,6 @@ export const AuthPage: React.FC = () => {
                 )}
               </div>
             </>
-          )}
-
-          {mode === 'register' && (
-            <div>
-              <label className="font-bold text-stone-700 block mb-1">Shipping Destination Country</label>
-              <div className="relative">
-                <Globe2 className="w-4 h-4 text-stone-400 absolute left-3 top-1/2 -translate-y-1/2" />
-                <select
-                  value={country}
-                  onChange={(e) => setCountry(e.target.value)}
-                  className="w-full pl-9 pr-3 py-2.5 rounded-xl border border-stone-300 focus:border-emerald-600 outline-none bg-stone-50 font-medium"
-                >
-                  {WORLDWIDE_DESTINATIONS.map((d) => (
-                    <option key={d.code} value={d.name}>
-                      {d.flag} {d.name}
-                    </option>
-                  ))}
-                </select>
-              </div>
-            </div>
           )}
 
           <button

@@ -22,7 +22,7 @@ export const WORLDWIDE_DESTINATIONS: WorldwideDestination[] = [
   { name: 'Singapore', code: 'SG', flag: '🇸🇬', region: 'Asia-Pacific', shippingCostUsd: 15, freeShippingThresholdUsd: 115, estimatedDeliveryDays: '5-7 days', carbonNeutralCarrier: 'SingPost Green Packet' },
   { name: 'New Zealand', code: 'NZ', flag: '🇳🇿', region: 'Asia-Pacific', shippingCostUsd: 19, freeShippingThresholdUsd: 135, estimatedDeliveryDays: '7-10 days', carbonNeutralCarrier: 'NZ Post Conscious Cargo' },
   { name: 'Switzerland', code: 'CH', flag: '🇨🇭', region: 'Europe', shippingCostUsd: 14, freeShippingThresholdUsd: 115, estimatedDeliveryDays: '4-7 days', carbonNeutralCarrier: 'Swiss Post Pro Clima' },
-  { name: 'United States (Domestic)', code: 'US', flag: '🇺🇸', region: 'North America', shippingCostUsd: 5, freeShippingThresholdUsd: 50, estimatedDeliveryDays: '2-4 days', carbonNeutralCarrier: 'USPS Ground Green & Sendle 100% Offset' },
+  { name: 'United States', code: 'US', flag: '🇺🇸', region: 'North America', shippingCostUsd: 5, freeShippingThresholdUsd: 50, estimatedDeliveryDays: '2-4 days', carbonNeutralCarrier: 'USPS Ground Green & Sendle 100% Offset' },
 ];
 
 export const INITIAL_COMPANIES: Company[] = [
@@ -421,7 +421,7 @@ export const INITIAL_AUDIT_LOGS: AuditRecord[] = [
     complianceRating: 100,
     status: 'PASSED',
     notes: 'Complete supply chain audit passed. All tablet binders certified 100% plant-based and zero microplastics.',
-    verificationEvidence: 'Certificate #US-C2C-88219 verified on global register.'
+    verificationEvidence: 'Certificate #GLB-C2C-88219 verified on global register.'
   },
   {
     id: 'aud-102',
@@ -433,19 +433,19 @@ export const INITIAL_AUDIT_LOGS: AuditRecord[] = [
     complianceRating: 98,
     status: 'PASSED',
     notes: 'Traceability verified from coastal Pacific net recovery stations to California manufacturing facilities.',
-    verificationEvidence: 'Global Recycled Standard (GRS) Certificate #BUREO-US-492.'
+    verificationEvidence: 'Global Recycled Standard (GRS) Certificate #BUREO-GLB-492.'
   },
   {
     id: 'aud-103',
     timestamp: '2026-11-12 16:40',
     companyName: 'Bee’s Wrap',
     companyId: 'comp-5',
-    inspector: 'Elena Rostova (USDA Organic Specialist)',
-    criteriaChecked: 'Vermont facility GOTS organic cotton & sustainable beeswax sourcing',
+    inspector: 'Elena Rostova (Certified Organic Specialist)',
+    criteriaChecked: 'Facility GOTS organic cotton & sustainable beeswax sourcing',
     complianceRating: 99,
     status: 'PASSED',
-    notes: '100% pesticide-free organic beeswax tested. All workers compensated with Vermont living-wage standard.',
-    verificationEvidence: 'USDA Organic / OTCO Cert #VT-99381.'
+    notes: '100% pesticide-free organic beeswax tested. All workers compensated with verified living-wage standard.',
+    verificationEvidence: 'Certified Organic / OTCO Cert #ECO-99381.'
   },
   {
     id: 'aud-104',
@@ -512,7 +512,7 @@ function buildMockVendorSubOrders(order: Omit<Order, 'subOrders'>): VendorSubOrd
 const RAW_INITIAL_ORDERS: Omit<Order, 'subOrders'>[] = [
   {
     id: 'ord-8001',
-    orderNumber: 'ECO-US-89211',
+    orderNumber: 'ECO-89211',
     date: '2026-11-26',
     customerName: 'Sophie Van Der Meer',
     customerEmail: 'sophie.meer@amsterdam.nl',
@@ -537,7 +537,7 @@ const RAW_INITIAL_ORDERS: Omit<Order, 'subOrders'>[] = [
   },
   {
     id: 'ord-8002',
-    orderNumber: 'ECO-US-89212',
+    orderNumber: 'ECO-89212',
     date: '2026-11-27',
     customerName: 'Kenji Takahashi',
     customerEmail: 'kenji.t@tokyo.ac.jp',
@@ -561,7 +561,7 @@ const RAW_INITIAL_ORDERS: Omit<Order, 'subOrders'>[] = [
   },
   {
     id: 'ord-8003',
-    orderNumber: 'ECO-US-89213',
+    orderNumber: 'ECO-89213',
     date: '2026-11-28',
     customerName: 'Oliver Sterling',
     customerEmail: 'oliver.sterling@oxford.uk',

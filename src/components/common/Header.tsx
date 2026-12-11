@@ -212,7 +212,7 @@ export const Header: React.FC = () => {
           <button
             onClick={() => setIsCartOpen(true)}
             className="relative p-2 rounded-xl bg-stone-100 hover:bg-emerald-50 text-stone-700 hover:text-emerald-900 border border-stone-200 transition flex items-center gap-1.5 group"
-            title="View Eco Cart & Worldwide Delivery Calculation"
+            title="View Bag & Worldwide Delivery Calculation"
           >
             <ShoppingBag className="w-5 h-5 text-emerald-800 group-hover:scale-110 transition" />
             {cartCount > 0 && (
@@ -334,7 +334,7 @@ export const Header: React.FC = () => {
                 >
                   <span className="flex items-center gap-2.5">
                     <ShoppingBag className="w-4 h-4" />
-                    <span>Eco Cart</span>
+                    <span>Bag</span>
                   </span>
                   {cartCount > 0 && (
                     <span className="bg-emerald-700 text-white text-[11px] font-bold px-2 py-0.5 rounded-full">

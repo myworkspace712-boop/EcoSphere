@@ -61,7 +61,7 @@ export const CuratedHighlights: React.FC = () => {
           <ul className="text-xs text-stone-600 space-y-1.5 pt-2 border-t border-stone-100">
             <li className="flex items-center gap-2">
               <Check className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
-              <span>Cradle-to-Cradle & USDA Organic</span>
+              <span>Cradle-to-Cradle & Certified Organic</span>
             </li>
             <li className="flex items-center gap-2">
               <Check className="w-3.5 h-3.5 text-emerald-600 shrink-0" />

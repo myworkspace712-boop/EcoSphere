@@ -1,6 +1,7 @@
 import fs from 'fs';
 import os from 'os';
 import path from 'path';
+import crypto from 'crypto';
 import { fileURLToPath } from 'url';
 import dotenv from 'dotenv';
 import { MongoClient, Db as MongoDb, ObjectId, ServerApiVersion } from 'mongodb';
@@ -193,6 +194,7 @@ export class JsonDatabase {
         database.collection('companies').createIndex({ id: 1 }, { unique: true }),
         database.collection('products').createIndex({ id: 1 }, { unique: true }),
         database.collection('orders').createIndex({ id: 1 }, { unique: true }),
+        database.collection('orders').createIndex({ orderNumber: 1 }, { unique: true }),
         database.collection('auditLogs').createIndex({ id: 1 }, { unique: true }),
         database.collection('users').createIndex({ id: 1 }, { unique: true }),
         database.collection('users').createIndex({ email: 1 })
@@ -770,8 +772,43 @@ export class JsonDatabase {
     return undefined;
   }
 
+  async hasOrderNumberAsync(orderNumber: string): Promise<boolean> {
+    this.reloadIfChanged();
+    if (this.data.orders.some((o) => o.orderNumber === orderNumber)) {
+      return true;
+    }
+    if (this.mongoConnected && this.mongoDb) {
+      try {
+        const existing = await this.mongoDb
+          .collection('orders')
+          .findOne({ orderNumber }, { projection: { _id: 1 } });
+        return Boolean(existing);
+      } catch {
+        return false;
+      }
+    }
+    return false;
+  }
+
   addOrder(order: Order): Order {
     this.reloadIfChanged();
+    const existingNumbers = new Set(this.data.orders.map((o) => o.orderNumber));
+    if (!order.orderNumber || existingNumbers.has(order.orderNumber)) {
+      const dateStamp = new Date().toISOString().slice(0, 10).replace(/-/g, '');
+      let uniqueNumber = '';
+      do {
+        uniqueNumber = `ECO-${dateStamp}-${crypto.randomUUID().replace(/-/g, '').slice(0, 12).toUpperCase()}`;
+      } while (existingNumbers.has(uniqueNumber));
+      order = {
+        ...order,
+        orderNumber: uniqueNumber,
+        subOrders: order.subOrders?.map((sub, idx) => ({
+          ...sub,
+          parentOrderNumber: uniqueNumber,
+          subOrderNumber: `${uniqueNumber}-V${idx + 1}`
+        }))
+      };
+    }
     const normalized = this.ensureOrderSubOrders(order);
     this.data.orders.unshift(normalized);
     this.persist();

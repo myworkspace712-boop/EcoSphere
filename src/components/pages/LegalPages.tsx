@@ -200,7 +200,7 @@ export const TermsOfServicePage: React.FC = () => {
           <h2 className="font-serif text-xl font-bold text-forest-950">2. Verified Eco-Marketplace Role</h2>
           <p>
             Eco-Sphere operates a curated online marketplace connecting customers worldwide with independently audited sustainable
-            brands and artisans. Each listed company undergoes sustainability vetting (such as B-Corp, GOTS, USDA Organic,
+            brands and artisans. Each listed company undergoes sustainability vetting (such as B-Corp, GOTS, Certified Organic,
             Cradle to Cradle, or zero-waste packaging audits). When you order items from multiple eco-makers in a single checkout,
             your order is split into vendor sub-orders so each brand fulfills and dispatches its products directly in plastic-free packaging.
           </p>
@@ -348,7 +348,7 @@ export const PrivacyPolicyPage: React.FC = () => {
           <ul className="list-disc pl-5 space-y-1.5 text-stone-600">
             <li>Authenticate your account, send email verification links, and process password resets.</li>
             <li>Process orders, coordinate direct plastic-free fulfillment with verified eco-makers, and calculate carbon-neutral shipping.</li>
-            <li>Remember your preferred currency, destination country, and cart items across visits (based on your cookie choices).</li>
+            <li>Remember your preferred currency, destination country, and bag items across visits (based on your cookie choices).</li>
             <li>Respond to customer support requests and prevent fraud or unauthorized marketplace activity.</li>
           </ul>
         </div>
@@ -659,7 +659,7 @@ export const CookiePolicyPage: React.FC = () => {
           <p>
             In addition to our preference controls above, most web browsers let you view, delete, or block cookies through their
             privacy settings. Please note that disabling strictly necessary cookies or browser storage may prevent certain website
-            features (such as remembering your cookie consent or shopping cart) from working as expected.
+            features (such as remembering your cookie consent or shopping bag) from working as expected.
           </p>
         </div>
 

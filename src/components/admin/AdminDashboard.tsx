@@ -54,16 +54,16 @@ export const AdminDashboard: React.FC = () => {
   const [isAuditModalOpen, setIsAuditModalOpen] = useState(false);
   const [selectedAuditCompanyId, setSelectedAuditCompanyId] = useState(companies[0]?.id || '');
 
-  // Form states for adding US Company
+  // Form states for adding Eco Company
   const [newCompanyName, setNewCompanyName] = useState('');
-  const [newCompanyState, setNewCompanyState] = useState('Oregon');
-  const [newCompanyCity, setNewCompanyCity] = useState('Portland');
+  const [newCompanyState, setNewCompanyState] = useState('');
+  const [newCompanyCity, setNewCompanyCity] = useState('');
   const [newCompanyFounders, setNewCompanyFounders] = useState('');
   const [newCompanyYear, setNewCompanyYear] = useState(2021);
   const [newCompanyTagline, setNewCompanyTagline] = useState('');
   const [newCompanyDescription, setNewCompanyDescription] = useState('');
   const [newCompanyStory, setNewCompanyStory] = useState('');
-  const [newCompanyEin, setNewCompanyEin] = useState('EIN-93-8472910');
+  const [newCompanyEin, setNewCompanyEin] = useState('');
   const [newCompanyImage, setNewCompanyImage] = useState('https://images.unsplash.com/photo-1448375240586-882707db888b?w=800&fit=crop&q=80');
 
   // Form states for adding Product
@@ -101,9 +101,9 @@ export const AdminDashboard: React.FC = () => {
       logo: 'https://images.unsplash.com/photo-1448375240586-882707db888b?w=200&h=200&fit=crop&q=80',
       coverImage: newCompanyImage,
       certifications: ['B-Corp Certified', 'Climate Neutral Certified', '100% Plastic Free'],
-      auditStatus: 'VERIFIED_USA_ECO',
+      auditStatus: 'VERIFIED_ECO',
       auditScore: 97,
-      usEinNumber: newCompanyEin,
+      registrationNumber: newCompanyEin || undefined,
       carbonNeutralSince: 2021,
       featured: true
     });
@@ -140,7 +140,7 @@ export const AdminDashboard: React.FC = () => {
       packagingType: '100% Recycled Kraft Paper',
       plasticSavedLbs: Number(newProductPlasticSaved),
       co2OffsetKg: Number(newProductCo2Offset),
-      countryOfOrigin: 'USA',
+      countryOfOrigin: 'Global',
       featured: true
     });
 
@@ -382,7 +382,7 @@ export const AdminDashboard: React.FC = () => {
         </div>
       )}
 
-      {/* TAB 2: US BRANDS MANAGEMENT */}
+      {/* TAB 2: BRANDS MANAGEMENT */}
       {activeAdminTab === 'companies' && (
         <div className="bg-white rounded-2xl border border-stone-200 shadow-sm overflow-hidden">
           <div className="p-5 border-b border-stone-200 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
@@ -410,7 +410,6 @@ export const AdminDashboard: React.FC = () => {
                 <tr>
                   <th className="p-3.5 font-bold">Company / Brand</th>
                   <th className="p-3.5 font-bold">Location</th>
-                  <th className="p-3.5 font-bold">Federal EIN</th>
                   <th className="p-3.5 font-bold">Eco Certifications</th>
                   <th className="p-3.5 font-bold">Audit Score</th>
                   <th className="p-3.5 font-bold">Status</th>
@@ -418,7 +417,9 @@ export const AdminDashboard: React.FC = () => {
                 </tr>
               </thead>
               <tbody className="divide-y divide-stone-100">
-                {companies.map((company) => (
+                {companies.map((company) => {
+                  const isVerified = company.auditStatus === 'VERIFIED_ECO' || company.auditStatus === 'VERIFIED_USA_ECO';
+                  return (
                   <tr key={company.id} className="hover:bg-stone-50/80 transition">
                     <td className="p-3.5 font-semibold text-stone-900 flex items-center gap-2">
                       <img src={company.coverImage} alt="" className="w-8 h-8 rounded-lg object-cover" />
@@ -432,9 +433,6 @@ export const AdminDashboard: React.FC = () => {
                         <MapPin className="w-3 h-3 text-emerald-600" />
                         {company.headquarters}
                       </span>
-                    </td>
-                    <td className="p-3.5 font-mono text-[11px] text-stone-700">
-                      {company.usEinNumber}
                     </td>
                     <td className="p-3.5">
                       <div className="flex flex-wrap gap-1 max-w-xs">
@@ -450,18 +448,18 @@ export const AdminDashboard: React.FC = () => {
                     </td>
                     <td className="p-3.5">
                       <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${
-                        company.auditStatus === 'VERIFIED_USA_ECO'
+                        isVerified
                           ? 'bg-emerald-100 text-emerald-800'
                           : company.auditStatus === 'FLAGGED'
                           ? 'bg-rose-100 text-rose-800'
                           : 'bg-amber-100 text-amber-800'
                       }`}>
-                        {company.auditStatus}
+                        {isVerified ? 'VERIFIED_ECO' : company.auditStatus}
                       </span>
                     </td>
                     <td className="p-3.5 text-right space-x-1">
                       <button
-                        onClick={() => updateCompanyAuditStatus(company.id, company.auditStatus === 'VERIFIED_USA_ECO' ? 'FLAGGED' : 'VERIFIED_USA_ECO', 'Status toggled by Admin')}
+                        onClick={() => updateCompanyAuditStatus(company.id, isVerified ? 'FLAGGED' : 'VERIFIED_ECO', 'Status toggled by Admin')}
                         className="p-1 hover:bg-stone-200 rounded text-stone-600 text-[11px] font-semibold"
                         title="Toggle verification status"
                       >
@@ -469,7 +467,8 @@ export const AdminDashboard: React.FC = () => {
                       </button>
                     </td>
                   </tr>
-                ))}
+                  );
+                })}
               </tbody>
             </table>
           </div>
@@ -873,7 +872,7 @@ export const AdminDashboard: React.FC = () => {
         </div>
       )}
 
-      {/* MODAL: ADD US COMPANY */}
+      {/* MODAL: ADD ECO COMPANY */}
       {isAddCompanyOpen && (
         <div className="fixed inset-0 z-50 overflow-y-auto bg-black/60 backdrop-blur-sm flex items-center justify-center p-4">
           <div className="bg-white rounded-3xl max-w-xl w-full p-6 sm:p-8 shadow-2xl border border-stone-200 space-y-4">
@@ -902,21 +901,15 @@ export const AdminDashboard: React.FC = () => {
 
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label className="font-bold text-stone-700 block mb-1">State / Region</label>
-                  <select
+                  <label className="font-bold text-stone-700 block mb-1">Country / Region</label>
+                  <input
+                    type="text"
+                    required
                     value={newCompanyState}
                     onChange={(e) => setNewCompanyState(e.target.value)}
-                    className="w-full p-2 rounded-xl border border-stone-300 outline-none bg-stone-50"
-                  >
-                    <option value="California">California</option>
-                    <option value="Colorado">Colorado</option>
-                    <option value="New York">New York</option>
-                    <option value="Oregon">Oregon</option>
-                    <option value="Vermont">Vermont</option>
-                    <option value="Pennsylvania">Pennsylvania</option>
-                    <option value="Ohio">Ohio</option>
-                    <option value="Washington">Washington</option>
-                  </select>
+                    placeholder="e.g. United Kingdom, Germany, Canada"
+                    className="w-full p-2 rounded-xl border border-stone-300 outline-none"
+                  />
                 </div>
                 <div>
                   <label className="font-bold text-stone-700 block mb-1">City</label>
@@ -925,7 +918,7 @@ export const AdminDashboard: React.FC = () => {
                     required
                     value={newCompanyCity}
                     onChange={(e) => setNewCompanyCity(e.target.value)}
-                    placeholder="e.g. Portland"
+                    placeholder="e.g. London"
                     className="w-full p-2 rounded-xl border border-stone-300 outline-none"
                   />
                 </div>
@@ -933,12 +926,12 @@ export const AdminDashboard: React.FC = () => {
 
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label className="font-bold text-stone-700 block mb-1">Registration Tax ID</label>
+                  <label className="font-bold text-stone-700 block mb-1">Business Registration ID (Optional)</label>
                   <input
                     type="text"
-                    required
                     value={newCompanyEin}
                     onChange={(e) => setNewCompanyEin(e.target.value)}
+                    placeholder="Optional registration number"
                     className="w-full p-2 rounded-xl border border-stone-300 outline-none font-mono"
                   />
                 </div>

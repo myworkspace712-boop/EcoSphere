@@ -883,7 +883,7 @@ export const CheckoutModal: React.FC = () => {
                   Payment Confirmed • Order Placed
                 </span>
                 <h1 className="font-serif text-2xl sm:text-3xl font-bold text-forest-950 mt-2">
-                  Thank You for Living Sustainably!
+                  Thank You!
                 </h1>
                 <p className="text-sm text-stone-500">
                   Order <strong className="text-stone-800">{lastCompletedOrder.orderNumber}</strong> has been paid via Stripe and transmitted to our verified artisan partners. A confirmation receipt with all payment details has been sent to <strong className="text-stone-700">{lastCompletedOrder.customerEmail}</strong>.
@@ -1078,7 +1078,7 @@ export const CheckoutModal: React.FC = () => {
                 onClick={handleLeaveCheckout}
                 className="w-full sm:w-auto bg-forest-900 hover:bg-forest-800 text-white font-bold text-sm py-3.5 px-8 rounded-xl transition shadow-md"
               >
-                Continue Exploring Eco Catalog
+                Continue Exploring Catalog
               </button>
             </div>
           </div>
@@ -1088,9 +1088,9 @@ export const CheckoutModal: React.FC = () => {
             <div className="w-14 h-14 rounded-full bg-stone-100 mx-auto flex items-center justify-center text-stone-400">
               <ShoppingBag className="w-7 h-7" />
             </div>
-            <h1 className="font-serif text-2xl font-bold text-forest-950">Your Eco Cart is Empty</h1>
+            <h1 className="font-serif text-2xl font-bold text-forest-950">Your Bag is Empty</h1>
             <p className="text-xs sm:text-sm text-stone-500">
-              Add verified sustainable products to your cart before proceeding to checkout.
+              Add verified sustainable products to your bag before proceeding to checkout.
             </p>
             <button
               type="button"

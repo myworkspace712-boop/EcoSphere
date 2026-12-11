@@ -152,13 +152,13 @@ export const Footer: React.FC = () => {
             </ul>
           </div>
 
-          {/* USA Vetting & Certifications */}
+          {/* Vetting & Certifications */}
           <div>
             <h5 className="text-xs font-bold uppercase tracking-wider text-emerald-400 mb-4">Vetting & Standards</h5>
             <ul className="space-y-2 text-xs text-stone-400">
               <li><span className="text-stone-300">Certified B-Corporation Standard</span></li>
               <li><span className="text-stone-300">1% For The Planet Member</span></li>
-              <li><span className="text-stone-300">USDA Organic & GOTS Certified</span></li>
+              <li><span className="text-stone-300">Certified Organic & GOTS Certified</span></li>
               <li><span className="text-stone-300">Cradle to Cradle Gold Verification</span></li>
             </ul>
           </div>

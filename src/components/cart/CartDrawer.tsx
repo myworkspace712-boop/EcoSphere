@@ -39,7 +39,7 @@ export const CartDrawer: React.FC = () => {
             <div className="flex items-center gap-2">
               <ShoppingBag className="w-5 h-5 text-emerald-800" />
               <h3 className="font-serif text-lg font-bold text-forest-950">
-                Eco Cart ({cartCount})
+                Bag ({cartCount})
               </h3>
             </div>
             <button
@@ -113,7 +113,7 @@ export const CartDrawer: React.FC = () => {
                 <div className="w-12 h-12 rounded-full bg-stone-200 mx-auto flex items-center justify-center text-stone-400">
                   <ShoppingBag className="w-6 h-6" />
                 </div>
-                <h4 className="font-serif text-base font-bold text-stone-800">Your Eco Cart is Empty</h4>
+                <h4 className="font-serif text-base font-bold text-stone-800">Your Bag is Empty</h4>
                 <p className="text-xs text-stone-500 max-w-xs mx-auto">
                   Explore certified sustainable products and begin eliminating single-use plastics worldwide.
                 </p>
