@@ -25,6 +25,7 @@ import {
   Check
 } from 'lucide-react';
 import { useApp } from '../../context/AppContext';
+import { apiUrl } from '../../lib/api';
 import { WORLDWIDE_DESTINATIONS } from '../../data/mockData';
 
 export const AuthPage: React.FC = () => {
@@ -72,7 +73,7 @@ export const AuthPage: React.FC = () => {
 
   const loadUsers = async () => {
     try {
-      const res = await fetch('/api/auth/users');
+      const res = await fetch(apiUrl('/api/auth/users'));
       if (res.ok) {
         const data = await res.json();
         setExistingUsers(data);

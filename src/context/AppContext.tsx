@@ -27,6 +27,7 @@ import {
   saveCookieConsent,
   syncFunctionalPreferenceCookies
 } from '../utils/cookies';
+import { apiUrl } from '../lib/api';
 
 export type ViewType =
   | 'home'
@@ -353,7 +354,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
   const refreshProducts = async () => {
     try {
-      const res = await fetch('/api/products');
+      const res = await fetch(apiUrl('/api/products'));
       if (res.ok) {
         const prodRes = await res.json();
         if (Array.isArray(prodRes)) {
@@ -370,10 +371,10 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     const loadBackendData = async () => {
       try {
         const [compRes, prodRes, ordRes, audRes] = await Promise.all([
-          fetch('/api/companies').then((r) => r.ok ? r.json() : null),
-          fetch('/api/products').then((r) => r.ok ? r.json() : null),
-          fetch('/api/orders').then((r) => r.ok ? r.json() : null),
-          fetch('/api/audits').then((r) => r.ok ? r.json() : null),
+          fetch(apiUrl('/api/companies')).then((r) => r.ok ? r.json() : null),
+          fetch(apiUrl('/api/products')).then((r) => r.ok ? r.json() : null),
+          fetch(apiUrl('/api/orders')).then((r) => r.ok ? r.json() : null),
+          fetch(apiUrl('/api/audits')).then((r) => r.ok ? r.json() : null),
         ]);
 
         if (Array.isArray(compRes)) setCompanies(compRes);
@@ -583,7 +584,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   // Auth Operations
   const login = async (email: string, password: string) => {
     try {
-      const res = await fetch('/api/auth/login', {
+      const res = await fetch(apiUrl('/api/auth/login'), {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ email, password })
@@ -633,7 +634,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
   const register = async (name: string, email: string, password: string, country: string) => {
     try {
-      const res = await fetch('/api/auth/register', {
+      const res = await fetch(apiUrl('/api/auth/register'), {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ name, email, password, country })
@@ -682,7 +683,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     try {
       let requestPromise = verificationRequestCache.get(token);
       if (!requestPromise) {
-        requestPromise = fetch(`/api/auth/verify-email?token=${encodeURIComponent(token)}${emailParam ? `&email=${encodeURIComponent(emailParam)}` : ''}`, {
+        requestPromise = fetch(apiUrl(`/api/auth/verify-email?token=${encodeURIComponent(token)}${emailParam ? `&email=${encodeURIComponent(emailParam)}` : ''}`), {
           method: 'GET'
         }).then(async (res) => ({
           ok: res.ok,
@@ -787,7 +788,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     try {
       const emailToSend = targetEmail || emailVerificationState.email;
       const tokenToSend = emailVerificationState.token;
-      const res = await fetch('/api/auth/resend-verification', {
+      const res = await fetch(apiUrl('/api/auth/resend-verification'), {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ email: emailToSend, token: tokenToSend })
@@ -827,7 +828,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
   const deleteUserFromDb = async (idOrEmail: string): Promise<boolean> => {
     try {
-      const res = await fetch(`/api/auth/users/${encodeURIComponent(idOrEmail)}`, {
+      const res = await fetch(apiUrl(`/api/auth/users/${encodeURIComponent(idOrEmail)}`), {
         method: 'DELETE'
       });
       const data = await res.json();
@@ -850,7 +851,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
   const resetAllUsersFromDb = async (): Promise<boolean> => {
     try {
-      const res = await fetch('/api/auth/users/reset', {
+      const res = await fetch(apiUrl('/api/auth/users/reset'), {
         method: 'POST'
       });
       const data = await res.json();
@@ -925,7 +926,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   // Backend Synchronized Admin Actions
   const addCompany = async (newComp: Omit<Company, 'id'>) => {
     try {
-      const res = await fetch('/api/companies', {
+      const res = await fetch(apiUrl('/api/companies'), {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(newComp)
@@ -947,7 +948,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
   const updateCompanyAuditStatus = async (companyId: string, status: Company['auditStatus'], notes?: string) => {
     try {
-      const res = await fetch(`/api/companies/${companyId}/status`, {
+      const res = await fetch(apiUrl(`/api/companies/${companyId}/status`), {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ status, notes })
@@ -956,7 +957,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         const updated = await res.json();
         setCompanies((prev) => prev.map((c) => (c.id === companyId ? updated : c)));
         if (notes) {
-          const auditsRes = await fetch('/api/audits').then((r) => r.ok ? r.json() : null);
+          const auditsRes = await fetch(apiUrl('/api/audits')).then((r) => r.ok ? r.json() : null);
           if (auditsRes) setAuditLogs(auditsRes);
         }
         showToast('Status Updated on Backend', `Status updated to ${status}`, 'info');
@@ -974,7 +975,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
   const addProduct = async (newProd: Omit<Product, 'id'>) => {
     try {
-      const res = await fetch('/api/products', {
+      const res = await fetch(apiUrl('/api/products'), {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(newProd)
@@ -996,7 +997,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
   const updateProduct = async (updated: Product) => {
     try {
-      const res = await fetch(`/api/products/${updated.id}`, {
+      const res = await fetch(apiUrl(`/api/products/${updated.id}`), {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(updated)
@@ -1017,7 +1018,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
   const deleteProduct = async (productId: string) => {
     try {
-      const res = await fetch(`/api/products/${productId}`, {
+      const res = await fetch(apiUrl(`/api/products/${productId}`), {
         method: 'DELETE'
       });
       if (res.ok) {
@@ -1051,7 +1052,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
   const updateOrderStatus = async (orderId: string, status: Order['status']) => {
     try {
-      const res = await fetch(`/api/orders/${orderId}/status`, {
+      const res = await fetch(apiUrl(`/api/orders/${orderId}/status`), {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ status })
@@ -1086,7 +1087,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       : `/api/sub-orders/${encodeURIComponent(subOrderId)}/status`;
 
     try {
-      const res = await fetch(endpoint, {
+      const res = await fetch(apiUrl(endpoint), {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ status })
@@ -1135,7 +1136,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
   const runEcoAuditCheck = async (companyId: string, inspectorName: string, notes: string) => {
     try {
-      const res = await fetch('/api/audits', {
+      const res = await fetch(apiUrl('/api/audits'), {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ companyId, inspector: inspectorName, notes })
@@ -1143,7 +1144,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       if (res.ok) {
         const newLog = await res.json();
         setAuditLogs((prev) => [newLog, ...prev]);
-        const compRes = await fetch('/api/companies').then((r) => r.ok ? r.json() : null);
+        const compRes = await fetch(apiUrl('/api/companies')).then((r) => r.ok ? r.json() : null);
         if (compRes) setCompanies(compRes);
         showToast('Eco Audit Executed on Backend', `${newLog.companyName} scored ${newLog.complianceRating}/100`, 'success');
         return;
@@ -1203,7 +1204,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     };
 
     try {
-      const res = await fetch('/api/orders', {
+      const res = await fetch(apiUrl('/api/orders'), {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(payload)
@@ -1332,18 +1333,38 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     };
     error?: string;
   }> => {
+    const controller = new AbortController();
+    const timeoutId = window.setTimeout(() => controller.abort(), 60000);
     try {
-      const res = await fetch('/api/payments/confirm-order', {
+      const res = await fetch(apiUrl('/api/payments/confirm-order'), {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
+        signal: controller.signal,
         body: JSON.stringify({ orderId, paymentIntentId })
       });
-      const data = await res.json();
+      const rawText = await res.text().catch(() => '');
+      let data: any = {};
+      if (rawText) {
+        try {
+          data = JSON.parse(rawText);
+        } catch {
+          data = {};
+        }
+      }
 
       if (!res.ok || !data.order) {
+        const statusLabel = `HTTP ${res.status}${res.statusText ? ` ${res.statusText}` : ''}`;
+        const serverMessage =
+          typeof data?.error === 'string' && data.error.trim()
+            ? data.error.trim()
+            : rawText && !rawText.trim().startsWith('<')
+            ? rawText.trim().slice(0, 200)
+            : '';
         return {
           success: false,
-          error: data.error || 'Unable to confirm payment with the server.'
+          error: serverMessage
+            ? `${serverMessage} (${statusLabel})`
+            : `Unable to confirm payment with the server (${statusLabel}).`
         };
       }
 
@@ -1382,8 +1403,13 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     } catch (err: any) {
       return {
         success: false,
-        error: err?.message || 'Network error while confirming order payment.'
+        error:
+          err?.name === 'AbortError'
+            ? 'Order confirmation request timed out while the payment server was waking up. Please retry.'
+            : err?.message || 'Network error while confirming order payment.'
       };
+    } finally {
+      window.clearTimeout(timeoutId);
     }
   };
 

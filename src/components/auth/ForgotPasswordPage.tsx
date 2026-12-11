@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { Leaf, Mail, ArrowLeft, RefreshCw, AlertCircle, ArrowRight } from 'lucide-react';
 import { useApp } from '../../context/AppContext';
+import { apiUrl } from '../../lib/api';
 
 export const ForgotPasswordPage: React.FC = () => {
   const { setCurrentView, showToast } = useApp();
@@ -21,7 +22,7 @@ export const ForgotPasswordPage: React.FC = () => {
     setErrorMessage('');
     setIsSubmitting(true);
     try {
-      const res = await fetch('/api/auth/forgot-password', {
+      const res = await fetch(apiUrl('/api/auth/forgot-password'), {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ email: cleanEmail })
@@ -55,7 +56,7 @@ export const ForgotPasswordPage: React.FC = () => {
     if (!sentInfo?.email || isSubmitting) return;
     setIsSubmitting(true);
     try {
-      const res = await fetch('/api/auth/forgot-password', {
+      const res = await fetch(apiUrl('/api/auth/forgot-password'), {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ email: sentInfo.email })

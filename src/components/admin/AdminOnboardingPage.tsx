@@ -24,6 +24,7 @@ import {
   Layers
 } from 'lucide-react';
 import { useApp } from '../../context/AppContext';
+import { apiUrl } from '../../lib/api';
 import { AdminProductRecord, ProductCategory } from '../../types';
 import { AdminDashboard } from './AdminDashboard';
 
@@ -131,7 +132,7 @@ export const AdminOnboardingPage: React.FC = () => {
   const fetchAdminProducts = async (secretToUse: string) => {
     setIsLoadingProducts(true);
     try {
-      const res = await fetch('/api/admin/products', {
+      const res = await fetch(apiUrl('/api/admin/products'), {
         method: 'GET',
         headers: {
           'x-admin-secret': secretToUse
@@ -179,7 +180,7 @@ export const AdminOnboardingPage: React.FC = () => {
     setLockError(null);
 
     try {
-      const res = await fetch('/api/admin/verify', {
+      const res = await fetch(apiUrl('/api/admin/verify'), {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
@@ -321,7 +322,7 @@ export const AdminOnboardingPage: React.FC = () => {
     setBanner(null);
 
     try {
-      const res = await fetch('/api/admin/products', {
+      const res = await fetch(apiUrl('/api/admin/products'), {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
@@ -389,7 +390,7 @@ export const AdminOnboardingPage: React.FC = () => {
     setBanner(null);
 
     try {
-      const res = await fetch(`/api/admin/products/${encodeURIComponent(targetId)}`, {
+      const res = await fetch(apiUrl(`/api/admin/products/${encodeURIComponent(targetId)}`), {
         method: 'DELETE',
         headers: {
           'x-admin-secret': adminSecret

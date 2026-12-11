@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { Leaf, Lock, Eye, EyeOff, RefreshCw, CheckCircle2, AlertCircle, Mail, ArrowLeft } from 'lucide-react';
 import { useApp } from '../../context/AppContext';
+import { apiUrl } from '../../lib/api';
 
 export const ResetPasswordPage: React.FC = () => {
   const { setCurrentView, showToast } = useApp();
@@ -62,7 +63,7 @@ export const ResetPasswordPage: React.FC = () => {
     const verifyToken = async () => {
       try {
         const res = await fetch(
-          `/api/auth/verify-reset-token?token=${encodeURIComponent(urlToken)}${urlEmail ? `&email=${encodeURIComponent(urlEmail)}` : ''}`
+          apiUrl(`/api/auth/verify-reset-token?token=${encodeURIComponent(urlToken)}${urlEmail ? `&email=${encodeURIComponent(urlEmail)}` : ''}`)
         );
         const data = await res.json();
         if (cancelled) return;
@@ -104,7 +105,7 @@ export const ResetPasswordPage: React.FC = () => {
     setPasswordError('');
     setIsSubmitting(true);
     try {
-      const res = await fetch('/api/auth/reset-password', {
+      const res = await fetch(apiUrl('/api/auth/reset-password'), {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ token, password, confirmPassword })
@@ -186,7 +187,7 @@ export const ResetPasswordPage: React.FC = () => {
     if ((!verifiedEmail && !token) || isResending) return;
     setIsResending(true);
     try {
-      const res = await fetch('/api/auth/forgot-password', {
+      const res = await fetch(apiUrl('/api/auth/forgot-password'), {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ email: verifiedEmail || undefined, token: token || undefined })

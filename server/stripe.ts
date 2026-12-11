@@ -38,7 +38,7 @@ function resolveEnvValue(key: string): string {
 export function getStripeClient(): Stripe {
   const secretKey = resolveEnvValue('STRIPE_SECRET_KEY');
   if (!secretKey) {
-    throw new Error('Stripe is not configured: STRIPE_SECRET_KEY is missing in .env.');
+    throw new Error('Stripe is not configured: STRIPE_SECRET_KEY is missing in server environment variables.');
   }
 
   if (!cachedStripe || cachedSecretKey !== secretKey) {

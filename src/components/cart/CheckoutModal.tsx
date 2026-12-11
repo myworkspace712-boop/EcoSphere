@@ -19,6 +19,7 @@ import {
 import { loadStripe, Stripe as StripeJs } from '@stripe/stripe-js';
 import { Elements, PaymentElement, useStripe, useElements } from '@stripe/react-stripe-js';
 import { useApp } from '../../context/AppContext';
+import { apiUrl } from '../../lib/api';
 import { Header } from '../common/Header';
 import { WORLDWIDE_DESTINATIONS } from '../../data/mockData';
 import { Order, TaxBreakdownItem } from '../../types';
@@ -440,7 +441,7 @@ export const CheckoutModal: React.FC = () => {
   useEffect(() => {
     if (stripePromise) return;
     let cancelled = false;
-    fetch('/api/payments/config')
+    fetch(apiUrl('/api/payments/config'))
       .then((res) => (res.ok ? res.json() : null))
       .then((data) => {
         if (cancelled || !data?.publishableKey) return;
@@ -561,7 +562,7 @@ export const CheckoutModal: React.FC = () => {
     const timer = window.setTimeout(async () => {
       setStripeTaxState((prev) => ({ ...prev, loading: true }));
       try {
-        const res = await fetch('/api/payments/calculate-tax', {
+        const res = await fetch(apiUrl('/api/payments/calculate-tax'), {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           signal: controller.signal,
@@ -677,11 +678,15 @@ export const CheckoutModal: React.FC = () => {
     setStripeInitError(null);
     setIsInitializingStripe(true);
 
+    const controller = new AbortController();
+    const timeoutId = window.setTimeout(() => controller.abort(), 60000);
+
     try {
       const formattedAddress = [address.trim(), postalCode.trim()].filter(Boolean).join(', ');
-      const res = await fetch('/api/payments/create-payment-intent', {
+      const res = await fetch(apiUrl('/api/payments/create-payment-intent'), {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
+        signal: controller.signal,
         body: JSON.stringify({
           items: activeCart.map((item) => ({
             productId: item.product.id,
@@ -698,9 +703,28 @@ export const CheckoutModal: React.FC = () => {
         })
       });
 
-      const data = await res.json().catch(() => ({}));
+      const rawText = await res.text().catch(() => '');
+      let data: any = {};
+      if (rawText) {
+        try {
+          data = JSON.parse(rawText);
+        } catch {
+          data = {};
+        }
+      }
       if (!res.ok || !data.clientSecret || !data.orderId) {
-        setStripeInitError(data.error || 'Unable to initialize Stripe Checkout. Please verify your server and Stripe keys.');
+        const statusLabel = `HTTP ${res.status}${res.statusText ? ` ${res.statusText}` : ''}`;
+        const serverMessage =
+          typeof data?.error === 'string' && data.error.trim()
+            ? data.error.trim()
+            : rawText && !rawText.trim().startsWith('<')
+            ? rawText.trim().slice(0, 200)
+            : '';
+        setStripeInitError(
+          serverMessage
+            ? `${serverMessage} (${statusLabel})`
+            : `Unable to initialize Stripe Checkout (${statusLabel}). Please verify your server and Stripe keys.`
+        );
         return;
       }
 
@@ -733,8 +757,17 @@ export const CheckoutModal: React.FC = () => {
         pageContainerRef.current.scrollTo({ top: 0, behavior: 'smooth' });
       }
     } catch (err: any) {
-      setStripeInitError(err?.message || 'Network error while connecting to the Stripe payment server.');
+      if (err?.name === 'AbortError') {
+        setStripeInitError(
+          'Payment server request timed out while waking up. Please wait a few seconds and click Continue to Payment again.'
+        );
+      } else {
+        setStripeInitError(
+          err?.message || 'Network error while connecting to the Stripe payment server.'
+        );
+      }
     } finally {
+      window.clearTimeout(timeoutId);
       setIsInitializingStripe(false);
     }
   };
