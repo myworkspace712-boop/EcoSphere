@@ -1,4 +1,4 @@
-import { Company, Product, WorldwideDestination, CurrencyConfig, AuditRecord, Order } from '../types';
+import { Company, Product, WorldwideDestination, CurrencyConfig, AuditRecord, Order, VendorSubOrder } from '../types';
 import { MATE_THE_LABEL_PRODUCTS } from './mateProducts';
 
 export const CURRENCIES: Record<string, CurrencyConfig> = {
@@ -461,7 +461,55 @@ export const INITIAL_AUDIT_LOGS: AuditRecord[] = [
   }
 ];
 
-export const INITIAL_ORDERS: Order[] = [
+function buildMockVendorSubOrders(order: Omit<Order, 'subOrders'>): VendorSubOrder[] {
+  const grouped = new Map<string, { vendorName: string; items: Order['items'] }>();
+  for (const item of order.items) {
+    const vendorId = item.product.companyId;
+    const vendorName = item.product.companyName;
+    const existing = grouped.get(vendorId);
+    if (existing) {
+      existing.items.push(item);
+    } else {
+      grouped.set(vendorId, { vendorName, items: [item] });
+    }
+  }
+
+  const subOrders: VendorSubOrder[] = [];
+  let idx = 1;
+  for (const [vendorId, group] of grouped.entries()) {
+    subOrders.push({
+      id: `sub-${order.id}-v${idx}`,
+      subOrderNumber: `${order.orderNumber}-V${idx}`,
+      parentOrderId: order.id,
+      parentOrderNumber: order.orderNumber,
+      vendorId,
+      vendorName: group.vendorName,
+      items: group.items,
+      subtotal: Number(group.items.reduce((s, it) => s + it.product.price * it.quantity, 0).toFixed(2)),
+      status: order.status,
+      paymentStatus: order.paymentStatus || 'paid',
+      trackingNumber: `${order.trackingNumber}-V${idx}`,
+      plasticEliminatedLbs: Number(
+        group.items.reduce((s, it) => s + (it.product.plasticSavedLbs || 1.5) * it.quantity, 0).toFixed(1)
+      ),
+      co2OffsetKg: Number(
+        group.items.reduce((s, it) => s + (it.product.co2OffsetKg || 4.0) * it.quantity, 0).toFixed(1)
+      ),
+      date: order.date,
+      customerName: order.customerName,
+      customerEmail: order.customerEmail,
+      destinationCountry: order.destinationCountry,
+      destinationCity: order.destinationCity,
+      shippingAddress: order.shippingAddress,
+      packagingOption: order.packagingOption,
+      currency: order.currency
+    });
+    idx += 1;
+  }
+  return subOrders;
+}
+
+const RAW_INITIAL_ORDERS: Omit<Order, 'subOrders'>[] = [
   {
     id: 'ord-8001',
     orderNumber: 'ECO-US-89211',
@@ -481,6 +529,8 @@ export const INITIAL_ORDERS: Order[] = [
     total: 98.00,
     currency: 'EUR',
     status: 'Shipped Carbon-Neutral',
+    paymentStatus: 'paid',
+    paymentIntentId: 'pi_mock_8001_amsterdam',
     plasticEliminatedLbs: 15.2,
     co2OffsetKg: 24.6,
     trackingNumber: 'POSTNL-ECO-44910281'
@@ -503,6 +553,8 @@ export const INITIAL_ORDERS: Order[] = [
     total: 115.00,
     currency: 'JPY',
     status: 'Eco-Packed',
+    paymentStatus: 'paid',
+    paymentIntentId: 'pi_mock_8002_tokyo',
     plasticEliminatedLbs: 3.5,
     co2OffsetKg: 8.9,
     trackingNumber: 'JP-AIR-ECO-99410'
@@ -526,8 +578,15 @@ export const INITIAL_ORDERS: Order[] = [
     total: 74.00,
     currency: 'GBP',
     status: 'Processing',
+    paymentStatus: 'paid',
+    paymentIntentId: 'pi_mock_8003_oxford',
     plasticEliminatedLbs: 9.0,
     co2OffsetKg: 16.6,
     trackingNumber: 'ROYALMAIL-ECO-88129'
   }
 ];
+
+export const INITIAL_ORDERS: Order[] = RAW_INITIAL_ORDERS.map((order) => ({
+  ...order,
+  subOrders: buildMockVendorSubOrders(order)
+}));

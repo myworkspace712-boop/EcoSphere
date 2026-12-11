@@ -4,12 +4,8 @@ import {
   Trash2, 
   Plus, 
   Minus, 
-  Package, 
-  Globe2, 
-  ShieldCheck, 
   ArrowRight,
-  ShoppingBag,
-  Leaf
+  ShoppingBag
 } from 'lucide-react';
 import { useApp } from '../../context/AppContext';
 
@@ -20,23 +16,13 @@ export const CartDrawer: React.FC = () => {
     cart, 
     updateCartQuantity, 
     removeFromCart, 
-    clearCart,
     cartCount,
     cartSubtotalUsd,
     formatPrice,
-    selectedDestination,
-    packagingOption,
-    setPackagingOption,
     setIsCheckoutOpen
   } = useApp();
 
   if (!isCartOpen) return null;
-
-  const shippingFee = cartSubtotalUsd >= selectedDestination.freeShippingThresholdUsd ? 0 : selectedDestination.shippingCostUsd;
-  const packagingFee = packagingOption.includes('Mushroom') ? 3.0 : 0.0;
-  const totalUsd = cartSubtotalUsd + shippingFee + packagingFee;
-
-  const totalPlasticSaved = cart.reduce((sum, item) => sum + item.product.plasticSavedLbs * item.quantity, 0);
 
   const handleProceedToCheckout = () => {
     setIsCartOpen(false);
@@ -68,14 +54,6 @@ export const CartDrawer: React.FC = () => {
           <div className="flex-1 overflow-y-auto p-5 space-y-4">
             {cart.length > 0 ? (
               <>
-                {/* Worldwide Carbon-Free Notice */}
-                <div className="bg-emerald-50 border border-emerald-200 rounded-xl p-3 text-xs text-emerald-900 flex items-center gap-2">
-                  <Globe2 className="w-4 h-4 text-emerald-700 shrink-0" />
-                  <span>
-                    Ships to <strong>{selectedDestination.flag} {selectedDestination.name}</strong> with 100% carbon-neutral offset.
-                  </span>
-                </div>
-
                 {/* Items */}
                 <div className="space-y-3">
                   {cart.map((item) => (
@@ -129,31 +107,6 @@ export const CartDrawer: React.FC = () => {
                     </div>
                   ))}
                 </div>
-
-                {/* Eco Packaging Selector */}
-                <div className="bg-white p-3.5 rounded-2xl border border-stone-200 space-y-2">
-                  <div className="flex items-center gap-1.5 text-xs font-bold text-forest-950">
-                    <Package className="w-4 h-4 text-emerald-700" />
-                    Eco Packaging Options
-                  </div>
-                  <select
-                    value={packagingOption}
-                    onChange={(e) => setPackagingOption(e.target.value)}
-                    className="w-full bg-stone-50 text-xs p-2 rounded-xl border border-stone-200 outline-none"
-                  >
-                    <option value="Mushroom Mycelium Packaging">Mushroom Mycelium Packaging (+$3.00, 100% Compostable)</option>
-                    <option value="100% Recycled Kraft Paper">100% Recycled Kraft Paper (Free)</option>
-                    <option value="Seed-Embedded Plantable Cardboard">Seed-Embedded Plantable Cardboard (Free)</option>
-                  </select>
-                </div>
-
-                {/* Impact Preview */}
-                <div className="bg-white p-3 rounded-xl border border-emerald-200 text-xs flex items-center justify-between text-emerald-950 font-medium">
-                  <span className="flex items-center gap-1">
-                    <Leaf className="w-3.5 h-3.5 text-emerald-600" />
-                    <span>Plastic Stopped: <strong>{totalPlasticSaved.toFixed(1)} lbs</strong></span>
-                  </span>
-                </div>
               </>
             ) : (
               <div className="text-center py-20 space-y-3">
@@ -182,21 +135,9 @@ export const CartDrawer: React.FC = () => {
                   <span>Subtotal</span>
                   <span className="font-semibold text-stone-900">{formatPrice(cartSubtotalUsd)}</span>
                 </div>
-                <div className="flex justify-between">
-                  <span>Carbon-Neutral Shipping ({selectedDestination.code})</span>
-                  <span className="font-semibold text-stone-900">
-                    {shippingFee === 0 ? <span className="text-emerald-700 font-bold">FREE</span> : formatPrice(shippingFee)}
-                  </span>
-                </div>
-                {packagingFee > 0 && (
-                  <div className="flex justify-between">
-                    <span>Mushroom Mycelium Packaging</span>
-                    <span className="font-semibold text-stone-900">{formatPrice(packagingFee)}</span>
-                  </div>
-                )}
                 <div className="flex justify-between text-sm font-bold text-forest-950 pt-2 border-t border-stone-100">
                   <span>Estimated Total</span>
-                  <span className="text-emerald-800 text-base">{formatPrice(totalUsd)}</span>
+                  <span className="text-emerald-800 text-base">{formatPrice(cartSubtotalUsd)}</span>
                 </div>
               </div>
 
@@ -204,7 +145,7 @@ export const CartDrawer: React.FC = () => {
                 onClick={handleProceedToCheckout}
                 className="w-full bg-forest-900 hover:bg-forest-800 text-white font-bold text-xs sm:text-sm py-3 px-4 rounded-xl shadow-lg transition flex items-center justify-center gap-2"
               >
-                <span>Proceed to Worldwide Checkout</span>
+                <span>Proceed to Checkout</span>
                 <ArrowRight className="w-4 h-4 text-emerald-300" />
               </button>
             </div>

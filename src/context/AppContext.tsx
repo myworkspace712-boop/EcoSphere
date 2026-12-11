@@ -6,6 +6,7 @@ import {
   SupportedCurrency, 
   WorldwideDestination, 
   Order, 
+  VendorSubOrder,
   AuditRecord, 
   AdminStats,
   User
@@ -18,8 +19,27 @@ import {
   CURRENCIES, 
   WORLDWIDE_DESTINATIONS 
 } from '../data/mockData';
+import {
+  COOKIE_NAMES,
+  CookiePreferences,
+  getCookie,
+  getCookieConsent,
+  saveCookieConsent,
+  syncFunctionalPreferenceCookies
+} from '../utils/cookies';
 
-export type ViewType = 'home' | 'store' | 'admin' | 'account' | 'forgot-password' | 'reset-password';
+export type ViewType =
+  | 'home'
+  | 'store'
+  | 'about'
+  | 'contact'
+  | 'terms'
+  | 'privacy'
+  | 'cookies'
+  | 'admin'
+  | 'account'
+  | 'forgot-password'
+  | 'reset-password';
 export type AdminTabType = 'overview' | 'companies' | 'products' | 'orders' | 'audits' | 'compliance';
 
 interface ToastInfo {
@@ -107,6 +127,7 @@ interface AppContextType {
 
   // Catalog Data & Filters
   products: Product[];
+  refreshProducts: () => Promise<void>;
   companies: Company[];
   orders: Order[];
   auditLogs: AuditRecord[];
@@ -152,6 +173,8 @@ interface AppContextType {
   updateProduct: (product: Product) => Promise<void>;
   deleteProduct: (productId: string) => Promise<void>;
   updateOrderStatus: (orderId: string, status: Order['status']) => Promise<void>;
+  updateSubOrderStatus: (subOrderId: string, status: Order['status'], vendorId?: string) => Promise<void>;
+  registerDemoOrder: (order: Order) => void;
   runEcoAuditCheck: (companyId: string, inspectorName: string, notes: string) => Promise<void>;
 
   // Checkout & Order Placement
@@ -169,6 +192,13 @@ interface AppContextType {
     success: boolean;
     processing?: boolean;
     order?: Order;
+    paymentMethod?: string;
+    paidAt?: string;
+    emailDelivery?: {
+      success: boolean;
+      error?: string;
+      messageId?: string;
+    };
     error?: string;
   }>;
 
@@ -176,6 +206,14 @@ interface AppContextType {
   toasts: ToastInfo[];
   showToast: (title: string, message: string, type?: 'success' | 'info' | 'warning') => void;
   removeToast: (id: string) => void;
+
+  // Website Cookie Consent & Preferences
+  cookieConsent: CookiePreferences | null;
+  isCookieSettingsOpen: boolean;
+  setIsCookieSettingsOpen: (open: boolean) => void;
+  acceptAllCookies: () => void;
+  acceptEssentialCookies: () => void;
+  saveCustomCookiePreferences: (prefs: { functional: boolean; analytics: boolean }) => void;
 }
 
 const AppContext = createContext<AppContextType | undefined>(undefined);
@@ -186,6 +224,12 @@ const verificationRequestCache = new Map<string, Promise<{ ok: boolean; data: an
 
 const getViewFromPath = (pathname: string): ViewType => {
   const normalized = pathname.replace(/\/+$/, '').toLowerCase() || '/';
+  if (normalized === '/products') return 'store';
+  if (normalized === '/about') return 'about';
+  if (normalized === '/contact') return 'contact';
+  if (normalized === '/terms' || normalized === '/terms-of-service') return 'terms';
+  if (normalized === '/privacy' || normalized === '/privacy-policy') return 'privacy';
+  if (normalized === '/cookies' || normalized === '/cookie-policy') return 'cookies';
   if (normalized === '/account') return 'account';
   if (normalized === '/admin') return 'admin';
   if (normalized === '/forgot-password') return 'forgot-password';
@@ -195,6 +239,18 @@ const getViewFromPath = (pathname: string): ViewType => {
 
 const getPathFromView = (view: ViewType): string => {
   switch (view) {
+    case 'store':
+      return '/products';
+    case 'about':
+      return '/about';
+    case 'contact':
+      return '/contact';
+    case 'terms':
+      return '/terms';
+    case 'privacy':
+      return '/privacy';
+    case 'cookies':
+      return '/cookies';
     case 'account':
       return '/account';
     case 'admin':
@@ -204,7 +260,6 @@ const getPathFromView = (view: ViewType): string => {
     case 'reset-password':
       return '/reset-password';
     case 'home':
-    case 'store':
     default:
       return '/';
   }
@@ -230,8 +285,33 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     return () => window.removeEventListener('popstate', handlePopState);
   }, []);
   const [activeAdminTab, setActiveAdminTab] = useState<AdminTabType>('overview');
-  const [selectedCurrency, setSelectedCurrency] = useState<SupportedCurrency>('USD');
-  const [selectedDestination, setSelectedDestination] = useState<WorldwideDestination>(WORLDWIDE_DESTINATIONS[0]);
+  const [cookieConsent, setCookieConsent] = useState<CookiePreferences | null>(() => getCookieConsent());
+  const [isCookieSettingsOpen, setIsCookieSettingsOpen] = useState(false);
+
+  const [selectedCurrency, setSelectedCurrency] = useState<SupportedCurrency>(() => {
+    const consent = getCookieConsent();
+    if (consent?.functional) {
+      const savedCurrency = getCookie(COOKIE_NAMES.CURRENCY) as SupportedCurrency | null;
+      if (savedCurrency && savedCurrency in CURRENCIES) {
+        return savedCurrency;
+      }
+    }
+    return 'USD';
+  });
+
+  const [selectedDestination, setSelectedDestination] = useState<WorldwideDestination>(() => {
+    const consent = getCookieConsent();
+    if (consent?.functional) {
+      const savedDestCode = getCookie(COOKIE_NAMES.DESTINATION);
+      const match = WORLDWIDE_DESTINATIONS.find((d) => d.code === savedDestCode);
+      if (match) return match;
+    }
+    return WORLDWIDE_DESTINATIONS[0];
+  });
+
+  useEffect(() => {
+    syncFunctionalPreferenceCookies(cookieConsent, selectedCurrency, selectedDestination.code);
+  }, [cookieConsent, selectedCurrency, selectedDestination.code]);
 
   // Auth state with localStorage persistence
   const [currentUser, setCurrentUser] = useState<User | null>(() => {
@@ -270,6 +350,20 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
   // Toasts
   const [toasts, setToasts] = useState<ToastInfo[]>([]);
+
+  const refreshProducts = async () => {
+    try {
+      const res = await fetch('/api/products');
+      if (res.ok) {
+        const prodRes = await res.json();
+        if (Array.isArray(prodRes)) {
+          setProducts(prodRes);
+        }
+      }
+    } catch (err) {
+      console.warn('Could not refresh products from backend:', err);
+    }
+  };
 
   // Fetch from backend API on mount
   useEffect(() => {
@@ -451,6 +545,39 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
   const removeToast = (id: string) => {
     setToasts((prev) => prev.filter((t) => t.id !== id));
+  };
+
+  const acceptAllCookies = () => {
+    const saved = saveCookieConsent({ functional: true, analytics: true });
+    setCookieConsent(saved);
+    setIsCookieSettingsOpen(false);
+    showToast(
+      'Cookies Accepted',
+      'All website cookie preferences have been saved. You can update them anytime from Cookie Preferences.',
+      'success'
+    );
+  };
+
+  const acceptEssentialCookies = () => {
+    const saved = saveCookieConsent({ functional: false, analytics: false });
+    setCookieConsent(saved);
+    setIsCookieSettingsOpen(false);
+    showToast(
+      'Essential Cookies Only',
+      'Only strictly necessary cookies remain active. Non-essential website cookies have been cleared.',
+      'info'
+    );
+  };
+
+  const saveCustomCookiePreferences = (prefs: { functional: boolean; analytics: boolean }) => {
+    const saved = saveCookieConsent(prefs);
+    setCookieConsent(saved);
+    setIsCookieSettingsOpen(false);
+    showToast(
+      'Cookie Preferences Saved',
+      'Your website cookie settings have been updated.',
+      'success'
+    );
   };
 
   // Auth Operations
@@ -906,6 +1033,22 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     showToast('Product Removed', 'Removed from catalog.', 'warning');
   };
 
+  const deriveParentStatus = (subOrders: VendorSubOrder[]): Order['status'] => {
+    if (subOrders.length === 0) return 'Processing';
+    if (subOrders.every((s) => s.status === 'Delivered')) return 'Delivered';
+    if (subOrders.every((s) => s.status === 'Shipped Carbon-Neutral' || s.status === 'Delivered')) {
+      return 'Shipped Carbon-Neutral';
+    }
+    if (
+      subOrders.every(
+        (s) => s.status === 'Eco-Packed' || s.status === 'Shipped Carbon-Neutral' || s.status === 'Delivered'
+      )
+    ) {
+      return 'Eco-Packed';
+    }
+    return 'Processing';
+  };
+
   const updateOrderStatus = async (orderId: string, status: Order['status']) => {
     try {
       const res = await fetch(`/api/orders/${orderId}/status`, {
@@ -924,9 +1067,70 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     }
 
     setOrders((prev) =>
-      prev.map((o) => (o.id === orderId ? { ...o, status } : o))
+      prev.map((o) =>
+        o.id === orderId
+          ? {
+              ...o,
+              status,
+              subOrders: o.subOrders?.map((sub) => ({ ...sub, status }))
+            }
+          : o
+      )
     );
     showToast('Order Status Updated', `Status changed to ${status}`, 'info');
+  };
+
+  const updateSubOrderStatus = async (subOrderId: string, status: Order['status'], vendorId?: string) => {
+    const endpoint = vendorId
+      ? `/api/vendors/${encodeURIComponent(vendorId)}/sub-orders/${encodeURIComponent(subOrderId)}/status`
+      : `/api/sub-orders/${encodeURIComponent(subOrderId)}/status`;
+
+    try {
+      const res = await fetch(endpoint, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ status })
+      });
+      if (res.ok) {
+        const data = await res.json();
+        if (data.parentOrder) {
+          setOrders((prev) =>
+            prev.map((o) => (o.id === data.parentOrder.id ? data.parentOrder : o))
+          );
+          showToast(
+            'Vendor Sub-Order Updated',
+            `${data.subOrder?.vendorName || 'Vendor'} fulfillment marked as ${status}`,
+            'info'
+          );
+          return;
+        }
+      }
+    } catch (e) {
+      console.warn('Backend sub-order update failed, updating locally:', e);
+    }
+
+    setOrders((prev) =>
+      prev.map((order) => {
+        if (!order.subOrders || !order.subOrders.some((s) => s.id === subOrderId)) {
+          return order;
+        }
+        const updatedSubs = order.subOrders.map((sub) =>
+          sub.id === subOrderId && (!vendorId || sub.vendorId === vendorId)
+            ? { ...sub, status }
+            : sub
+        );
+        return {
+          ...order,
+          subOrders: updatedSubs,
+          status: deriveParentStatus(updatedSubs)
+        };
+      })
+    );
+    showToast('Vendor Sub-Order Updated', `Fulfillment marked as ${status}`, 'info');
+  };
+
+  const registerDemoOrder = (order: Order) => {
+    setOrders((prev) => [order, ...prev.filter((o) => o.id !== order.id)]);
   };
 
   const runEcoAuditCheck = async (companyId: string, inspectorName: string, notes: string) => {
@@ -1019,20 +1223,80 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           }) : null);
         }
 
-        showToast('Eco Order Placed in Backend Database!', `Order ${savedOrder.orderNumber} saved successfully!`, 'success');
+        const emailSent = Boolean((savedOrder as any).emailDelivery?.success);
+        showToast(
+          'Eco Order Placed in Backend Database!',
+          emailSent
+            ? `Order ${savedOrder.orderNumber} saved and confirmation email sent to ${savedOrder.customerEmail}.`
+            : `Order ${savedOrder.orderNumber} saved successfully!`,
+          'success'
+        );
         return savedOrder;
       }
     } catch (e) {
       console.warn('Backend order placement failed, saving locally:', e);
     }
 
+    const fallbackId =
+      typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
+        ? `ord-${crypto.randomUUID()}`
+        : `ord-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+    const fallbackOrderNumber = `ECO-US-${new Date().toISOString().slice(0, 10).replace(/-/g, '')}-${Math.random().toString(16).slice(2, 10).toUpperCase()}`;
+    const fallbackDate = new Date().toISOString().split('T')[0];
+    const fallbackTracking = `${dest.code}-CARB-ZERO-${Math.floor(100000 + Math.random() * 900000)}`;
+
+    const groupedByVendor = new Map<string, { vendorName: string; items: CartItem[] }>();
+    for (const item of payload.items) {
+      const vendorId = item.product.companyId || 'unknown-vendor';
+      const vendorName = item.product.companyName || 'Verified Eco Partner';
+      const existing = groupedByVendor.get(vendorId);
+      if (existing) {
+        existing.items.push(item);
+      } else {
+        groupedByVendor.set(vendorId, { vendorName, items: [item] });
+      }
+    }
+
+    const fallbackSubOrders: VendorSubOrder[] = [];
+    let vendorIdx = 1;
+    for (const [vendorId, group] of groupedByVendor.entries()) {
+      fallbackSubOrders.push({
+        id: `sub-${fallbackId}-v${vendorIdx}`,
+        subOrderNumber: `${fallbackOrderNumber}-V${vendorIdx}`,
+        parentOrderId: fallbackId,
+        parentOrderNumber: fallbackOrderNumber,
+        vendorId,
+        vendorName: group.vendorName,
+        items: group.items,
+        subtotal: Number(group.items.reduce((s, it) => s + it.product.price * it.quantity, 0).toFixed(2)),
+        status: 'Processing',
+        trackingNumber: `${fallbackTracking}-V${vendorIdx}`,
+        plasticEliminatedLbs: Number(
+          group.items.reduce((s, it) => s + (it.product.plasticSavedLbs || 1.5) * it.quantity, 0).toFixed(1)
+        ),
+        co2OffsetKg: Number(
+          group.items.reduce((s, it) => s + (it.product.co2OffsetKg || 4.0) * it.quantity, 0).toFixed(1)
+        ),
+        date: fallbackDate,
+        customerName: payload.customerName,
+        customerEmail: payload.customerEmail,
+        destinationCountry: payload.destinationCountry,
+        destinationCity: payload.destinationCity,
+        shippingAddress: payload.shippingAddress,
+        packagingOption: payload.packagingOption,
+        currency: payload.currency
+      });
+      vendorIdx += 1;
+    }
+
     const fallbackOrder: Order = {
       ...payload,
-      id: `ord-${Date.now()}`,
-      orderNumber: `ECO-US-${Math.floor(10000 + Math.random() * 90000)}`,
-      date: new Date().toISOString().split('T')[0],
+      id: fallbackId,
+      orderNumber: fallbackOrderNumber,
+      date: fallbackDate,
       status: 'Processing',
-      trackingNumber: `${dest.code}-CARB-ZERO-${Math.floor(100000 + Math.random() * 900000)}`
+      trackingNumber: fallbackTracking,
+      subOrders: fallbackSubOrders
     };
 
     setOrders((prev) => [fallbackOrder, ...prev]);
@@ -1050,6 +1314,13 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     success: boolean;
     processing?: boolean;
     order?: Order;
+    paymentMethod?: string;
+    paidAt?: string;
+    emailDelivery?: {
+      success: boolean;
+      error?: string;
+      messageId?: string;
+    };
     error?: string;
   }> => {
     try {
@@ -1080,10 +1351,13 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         }) : null);
       }
 
+      const emailSent = Boolean(data.emailDelivery?.success);
       showToast(
         data.processing ? 'Payment Processing' : 'Payment Confirmed!',
         data.processing
           ? `Order ${confirmedOrder.orderNumber} received. Your payment is being processed.`
+          : emailSent
+          ? `Order ${confirmedOrder.orderNumber} paid and confirmation email sent to ${confirmedOrder.customerEmail}.`
           : `Order ${confirmedOrder.orderNumber} paid and saved successfully!`,
         'success'
       );
@@ -1091,7 +1365,10 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       return {
         success: true,
         processing: Boolean(data.processing),
-        order: confirmedOrder
+        order: confirmedOrder,
+        paymentMethod: data.paymentMethod,
+        paidAt: data.paidAt,
+        emailDelivery: data.emailDelivery
       };
     } catch (err: any) {
       return {
@@ -1169,6 +1446,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         selectedDestination,
         setSelectedDestination,
         products,
+        refreshProducts,
         companies,
         orders,
         auditLogs,
@@ -1206,12 +1484,20 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         updateProduct,
         deleteProduct,
         updateOrderStatus,
+        updateSubOrderStatus,
+        registerDemoOrder,
         runEcoAuditCheck,
         submitOrder,
         confirmStripeOrder,
         toasts,
         showToast,
         removeToast,
+        cookieConsent,
+        isCookieSettingsOpen,
+        setIsCookieSettingsOpen,
+        acceptAllCookies,
+        acceptEssentialCookies,
+        saveCustomCookiePreferences,
       }}
     >
       {children}

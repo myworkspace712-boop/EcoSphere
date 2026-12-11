@@ -15,6 +15,7 @@ interface ProductCardProps {
 
 export const ProductCard: React.FC<ProductCardProps> = ({ product }) => {
   const { 
+    currentView,
     formatPrice, 
     addToCart, 
     setSelectedProductModal,
@@ -23,6 +24,7 @@ export const ProductCard: React.FC<ProductCardProps> = ({ product }) => {
   } = useApp();
 
   const company = companies.find((c) => c.id === product.companyId);
+  const isHomePage = currentView === 'home';
 
   return (
     <div className="bg-white rounded-2xl border border-stone-200/90 overflow-hidden shadow-sm hover:shadow-md transition-all flex flex-col group relative">
@@ -35,8 +37,8 @@ export const ProductCard: React.FC<ProductCardProps> = ({ product }) => {
           loading="lazy"
         />
 
-        {/* Best Seller Badge */}
-        {product.bestSeller && (
+        {/* Best Seller Badge (hidden on homepage) */}
+        {product.bestSeller && !isHomePage && (
           <div className="absolute top-2.5 left-2.5 flex flex-col gap-1.5 z-10">
             <span className="bg-amber-600/90 text-white text-[10px] font-bold px-2.5 py-0.5 rounded-full shadow-sm">
               Best Seller

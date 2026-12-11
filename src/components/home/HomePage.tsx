@@ -8,7 +8,7 @@ export const HomePage: React.FC = () => {
     <div className="animate-in fade-in duration-200">
       <HeroBanner />
       <CuratedHighlights />
-      <ProductGrid />
+      <ProductGrid isHomePreview />
     </div>
   );
 };

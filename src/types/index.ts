@@ -58,12 +58,21 @@ export interface Company {
 }
 
 export interface Product {
+  _id?: string;
   id: string;
   name: string;
+  title?: string;
   companyId: string;
+  brandId?: string;
   companyName: string;
+  brandName?: string;
+  brandEmail?: string;
+  commissionPercent?: number;
   price: number; // USD
+  priceUsd?: number;
   category: ProductCategory;
+  sku?: string;
+  imageUrl?: string;
   description: string;
   shortDescription: string;
   images: string[];
@@ -80,6 +89,18 @@ export interface Product {
   featured?: boolean;
   bestSeller?: boolean;
   countryOfOrigin: 'USA'; // Strictly USA
+  createdAt?: string;
+}
+
+export interface AdminProductRecord extends Product {
+  _id: string;
+  title: string;
+  priceUsd: number;
+  brandId: string;
+  brandName: string;
+  brandEmail: string;
+  commissionPercent: number;
+  imageUrl: string;
 }
 
 export interface CartItem {
@@ -108,6 +129,39 @@ export interface WorldwideDestination {
 }
 
 export type PaymentStatus = 'pending' | 'paid' | 'failed';
+export type OrderFulfillmentStatus = 'Processing' | 'Eco-Packed' | 'Shipped Carbon-Neutral' | 'Delivered';
+
+export interface VendorSubOrder {
+  id: string;
+  subOrderNumber: string;
+  parentOrderId: string;
+  parentOrderNumber: string;
+  vendorId: string;
+  vendorName: string;
+  items: CartItem[];
+  subtotal: number;
+  status: OrderFulfillmentStatus;
+  paymentStatus?: PaymentStatus;
+  trackingNumber: string;
+  plasticEliminatedLbs: number;
+  co2OffsetKg: number;
+  date: string;
+  customerName: string;
+  customerEmail: string;
+  destinationCountry: string;
+  destinationCity: string;
+  shippingAddress: string;
+  packagingOption: string;
+  currency: SupportedCurrency;
+}
+
+export interface TaxBreakdownItem {
+  amountUsd: number;
+  ratePercent: number;
+  taxType: string;
+  jurisdiction: string;
+  taxabilityReason?: string;
+}
 
 export interface Order {
   id: string;
@@ -121,12 +175,19 @@ export interface Order {
   items: CartItem[];
   subtotal: number;
   shippingFee: number;
+  taxAmount?: number;
+  taxRatePercent?: number;
+  taxCalculationId?: string;
+  taxTransactionId?: string;
+  taxSource?: 'stripe_tax' | 'estimated';
+  taxBreakdown?: TaxBreakdownItem[];
   packagingOption: string;
   total: number;
   currency: SupportedCurrency;
-  status: 'Processing' | 'Eco-Packed' | 'Shipped Carbon-Neutral' | 'Delivered';
+  status: OrderFulfillmentStatus;
   paymentStatus?: PaymentStatus;
   paymentIntentId?: string;
+  subOrders?: VendorSubOrder[];
   plasticEliminatedLbs: number;
   co2OffsetKg: number;
   trackingNumber: string;

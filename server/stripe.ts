@@ -52,3 +52,7 @@ export function getStripeClient(): Stripe {
 export function getStripeWebhookSecret(): string {
   return resolveEnvValue('STRIPE_WEBHOOK_SECRET');
 }
+
+export function getStripePublishableKey(): string {
+  return resolveEnvValue('VITE_STRIPE_PUBLISHABLE_KEY') || resolveEnvValue('STRIPE_PUBLISHABLE_KEY');
+}

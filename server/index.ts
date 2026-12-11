@@ -1,22 +1,26 @@
 import express from 'express';
 import cors from 'cors';
+import crypto from 'crypto';
 import fs from 'fs';
 import path from 'path';
 import dotenv from 'dotenv';
 import type Stripe from 'stripe';
 import { fileURLToPath } from 'url';
 import { db } from './db.ts';
-import { getStripeClient, getStripeWebhookSecret } from './stripe.ts';
+import { getStripeClient, getStripeWebhookSecret, getStripePublishableKey } from './stripe.ts';
+import { calculateStripeTax, commitStripeTaxTransaction } from './stripeTax.ts';
 import { 
   sendVerificationEmail, 
   sendPasswordResetEmail,
+  sendOrderConfirmationEmail,
+  OrderConfirmationEmailPayload,
   getSmtpConfig, 
   testSmtpConnection, 
   validateSmtpOnStartup, 
   SmtpSettings 
 } from './mailer.ts';
 import { WORLDWIDE_DESTINATIONS } from '../src/data/mockData.ts';
-import { Company, Product, CartItem, Order, AuditRecord, AdminStats, User } from '../src/types/index.ts';
+import { Company, Product, CartItem, Order, VendorSubOrder, AuditRecord, AdminStats, User } from '../src/types/index.ts';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -26,11 +30,120 @@ const PORT = process.env.PORT || 5000;
 
 app.use(cors());
 
+// Deduplication guard so real Stripe webhook + confirm-order never send duplicate receipts
+const sentOrderConfirmationKeys = new Set<string>();
+const committedStripeTaxCalculations = new Set<string>();
+
+async function ensureStripeTaxTransactionCommitted(
+  order: Order,
+  fallbackCalculationId?: string
+): Promise<Order> {
+  if (order.taxTransactionId) return order;
+  const calcId = order.taxCalculationId || fallbackCalculationId;
+  if (!calcId || !calcId.startsWith('taxcalc_') || committedStripeTaxCalculations.has(calcId)) {
+    return order;
+  }
+
+  committedStripeTaxCalculations.add(calcId);
+  const taxTxId = await commitStripeTaxTransaction(calcId, order.orderNumber || order.id);
+  if (taxTxId) {
+    return (
+      db.updateOrderPayment(order.id, {
+        taxTransactionId: taxTxId
+      }) || { ...order, taxTransactionId: taxTxId }
+    );
+  }
+  committedStripeTaxCalculations.delete(calcId);
+  return order;
+}
+
+function extractStripePaymentMethodLabel(paymentIntent: Stripe.PaymentIntent): string {
+  const pm = paymentIntent.payment_method;
+  if (pm && typeof pm === 'object') {
+    if (pm.type === 'card' && pm.card) {
+      const brand = pm.card.brand
+        ? pm.card.brand.charAt(0).toUpperCase() + pm.card.brand.slice(1)
+        : 'Card';
+      return pm.card.last4 ? `${brand} •••• ${pm.card.last4}` : brand;
+    }
+    if (pm.type) {
+      return pm.type
+        .split('_')
+        .map((w) => w.charAt(0).toUpperCase() + w.slice(1))
+        .join(' ');
+    }
+  }
+  const firstType = paymentIntent.payment_method_types?.[0];
+  if (firstType) {
+    return firstType
+      .split('_')
+      .map((w) => w.charAt(0).toUpperCase() + w.slice(1))
+      .join(' ');
+  }
+  return 'Card Payment';
+}
+
+async function dispatchOrderConfirmationEmailOnce(
+  payload: OrderConfirmationEmailPayload
+): Promise<{
+  success: boolean;
+  alreadySent?: boolean;
+  acceptedByRelay?: boolean;
+  messageId?: string;
+  relayResponse?: string;
+  isRealSmtp: boolean;
+  error?: string;
+  code?: string;
+}> {
+  const { order } = payload;
+  const keys = [order.id, order.paymentIntentId].filter(
+    (k): k is string => typeof k === 'string' && k.trim().length > 0
+  );
+
+  if (keys.some((k) => sentOrderConfirmationKeys.has(k))) {
+    return {
+      success: true,
+      alreadySent: true,
+      isRealSmtp: true
+    };
+  }
+
+  keys.forEach((k) => sentOrderConfirmationKeys.add(k));
+
+  const matchedDest = WORLDWIDE_DESTINATIONS.find(
+    (d) => d.name === order.destinationCountry
+  );
+
+  try {
+    const result = await sendOrderConfirmationEmail({
+      ...payload,
+      carrier: payload.carrier || matchedDest?.carbonNeutralCarrier,
+      estimatedDelivery: payload.estimatedDelivery || matchedDest?.estimatedDeliveryDays,
+      paidAt: payload.paidAt || new Date().toLocaleString()
+    });
+    return {
+      success: true,
+      acceptedByRelay: result.acceptedByRelay,
+      messageId: result.messageId,
+      relayResponse: result.relayResponse,
+      isRealSmtp: result.isRealSmtp
+    };
+  } catch (err: any) {
+    keys.forEach((k) => sentOrderConfirmationKeys.delete(k));
+    return {
+      success: false,
+      isRealSmtp: false,
+      error: err?.message || 'Failed to send order confirmation email.',
+      code: err?.code
+    };
+  }
+}
+
 // Stripe Webhook MUST be registered with express.raw() BEFORE express.json()
 app.post(
   '/api/payments/webhook',
   express.raw({ type: 'application/json' }),
-  (req, res) => {
+  async (req, res) => {
     const signature = req.headers['stripe-signature'];
     const webhookSecret = getStripeWebhookSecret();
 
@@ -61,11 +174,35 @@ app.post(
           db.getOrderByPaymentIntentId(paymentIntent.id);
 
         if (order) {
-          db.updateOrderPayment(order.id, {
+          let updatedOrder = db.updateOrderPayment(order.id, {
             paymentStatus: 'paid',
             paymentIntentId: paymentIntent.id
+          }) || order;
+          updatedOrder = await ensureStripeTaxTransactionCommitted(
+            updatedOrder,
+            paymentIntent.metadata?.taxCalculationId
+          );
+          console.log(`[Stripe Webhook] Order ${updatedOrder.orderNumber} (${updatedOrder.id}) marked as paid.`);
+
+          let paymentMethodLabel = extractStripePaymentMethodLabel(paymentIntent);
+          if (typeof paymentIntent.payment_method === 'string') {
+            try {
+              const stripe = getStripeClient();
+              const expandedPi = await stripe.paymentIntents.retrieve(paymentIntent.id, {
+                expand: ['payment_method']
+              });
+              paymentMethodLabel = extractStripePaymentMethodLabel(expandedPi);
+            } catch {
+              // Keep fallback payment method label
+            }
+          }
+
+          void dispatchOrderConfirmationEmailOnce({
+            order: updatedOrder,
+            paymentMethod: paymentMethodLabel,
+            paidAt: new Date((paymentIntent.created || Math.floor(Date.now() / 1000)) * 1000).toLocaleString(),
+            isDemo: false
           });
-          console.log(`[Stripe Webhook] Order ${order.orderNumber} (${order.id}) marked as paid.`);
         }
         break;
       }
@@ -733,9 +870,194 @@ app.patch('/api/companies/:id/status', (req, res) => {
   res.json(updated);
 });
 
+const VALID_PRODUCT_CATEGORIES = new Set([
+  'Home & Kitchen',
+  'Personal Care & Wellness',
+  'Apparel & Footwear',
+  'Zero Waste Essentials',
+  'Eco Cleaning',
+  'Outdoor & Everyday'
+]);
+
+const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+const DEFAULT_PRODUCT_IMAGE_URL =
+  'https://images.unsplash.com/photo-1542601906990-b4d3fb778b09?w=800&fit=crop&q=80';
+
+function getConfiguredAdminSecret(): string {
+  return (process.env.ADMIN_SECRET || '').trim();
+}
+
+function adminAuth(
+  req: express.Request,
+  res: express.Response,
+  next: express.NextFunction
+) {
+  const configuredSecret = getConfiguredAdminSecret();
+  if (!configuredSecret) {
+    return res.status(401).json({
+      error: 'Unauthorized: ADMIN_SECRET is not configured on the server.'
+    });
+  }
+
+  const providedSecret = (req.header('x-admin-secret') || '').trim();
+  if (!providedSecret) {
+    return res.status(401).json({
+      error: 'Unauthorized: missing x-admin-secret header.'
+    });
+  }
+
+  const expectedBuf = Buffer.from(configuredSecret, 'utf8');
+  const providedBuf = Buffer.from(providedSecret, 'utf8');
+  const isValid =
+    expectedBuf.length === providedBuf.length &&
+    crypto.timingSafeEqual(expectedBuf, providedBuf);
+
+  if (!isValid) {
+    return res.status(401).json({
+      error: 'Unauthorized: invalid admin secret.'
+    });
+  }
+
+  return next();
+}
+
+// ==================== ADMIN PRODUCT & BRAND ONBOARDING API ====================
+app.post('/api/admin/verify', adminAuth, (_req, res) => {
+  return res.json({ valid: true, authenticated: true });
+});
+
+app.get('/api/admin/products', adminAuth, async (_req, res) => {
+  try {
+    const products = await db.getAdminProductsAsync();
+    return res.json(products);
+  } catch (err: any) {
+    console.error('[Admin API] Error fetching admin products:', err);
+    return res.status(500).json({ error: err?.message || 'Failed to load admin products.' });
+  }
+});
+
+app.post('/api/admin/products', adminAuth, async (req, res) => {
+  try {
+    const body = req.body || {};
+
+    const title = typeof body.title === 'string' ? body.title.trim() : '';
+    const brandId = typeof body.brandId === 'string' ? body.brandId.trim() : '';
+    const brandName = typeof body.brandName === 'string' ? body.brandName.trim() : '';
+    const brandEmail = typeof body.brandEmail === 'string' ? body.brandEmail.trim() : '';
+    const rawPrice = body.priceUsd;
+    const priceUsd =
+      typeof rawPrice === 'number'
+        ? rawPrice
+        : typeof rawPrice === 'string' && rawPrice.trim() !== ''
+        ? Number(rawPrice)
+        : NaN;
+
+    if (!title) {
+      return res.status(400).json({ error: 'Product title is required.' });
+    }
+    if (!Number.isFinite(priceUsd) || priceUsd <= 0) {
+      return res.status(400).json({ error: 'Valid priceUsd greater than 0 is required.' });
+    }
+    if (!brandId) {
+      return res.status(400).json({ error: 'brandId is required.' });
+    }
+    if (!brandName) {
+      return res.status(400).json({ error: 'brandName is required.' });
+    }
+    if (!brandEmail || !EMAIL_REGEX.test(brandEmail)) {
+      return res.status(400).json({ error: 'A valid brandEmail address is required.' });
+    }
+
+    let commissionPercent = 15;
+    if (
+      body.commissionPercent !== undefined &&
+      body.commissionPercent !== null &&
+      body.commissionPercent !== ''
+    ) {
+      const parsedCommission = Number(body.commissionPercent);
+      if (!Number.isFinite(parsedCommission) || parsedCommission < 0 || parsedCommission > 100) {
+        return res.status(400).json({
+          error: 'commissionPercent must be a number between 0 and 100.'
+        });
+      }
+      commissionPercent = Number(parsedCommission.toFixed(2));
+    }
+
+    const rawCategory = typeof body.category === 'string' ? body.category.trim() : '';
+    const category = (rawCategory || 'Home & Kitchen') as Product['category'];
+    const sku = typeof body.sku === 'string' && body.sku.trim() ? body.sku.trim() : undefined;
+    const rawImageUrl = typeof body.imageUrl === 'string' ? body.imageUrl.trim() : '';
+    const imageUrl = rawImageUrl || DEFAULT_PRODUCT_IMAGE_URL;
+    const description =
+      typeof body.description === 'string' && body.description.trim()
+        ? body.description.trim()
+        : `${title} crafted by ${brandName}. Zero single-use plastics and carbon-neutral fulfillment.`;
+    const shortDescription =
+      description.length > 140 ? `${description.slice(0, 137)}...` : description;
+
+    const normalizedPrice = Number(priceUsd.toFixed(2));
+    const uniqueId = `prod-${Date.now()}-${crypto.randomBytes(3).toString('hex')}`;
+
+    const newProduct: Product = {
+      id: uniqueId,
+      name: title,
+      title,
+      companyId: brandId,
+      brandId,
+      companyName: brandName,
+      brandName,
+      brandEmail,
+      commissionPercent,
+      price: normalizedPrice,
+      priceUsd: normalizedPrice,
+      category,
+      ...(sku ? { sku } : {}),
+      imageUrl,
+      images: [imageUrl],
+      description,
+      shortDescription,
+      rating: 5.0,
+      reviewCount: 0,
+      stock: 50,
+      isAvailableWorldwide: true,
+      certifications: ['100% Plastic Free', 'Climate Neutral Certified'],
+      ecoFeatures: ['Verified Eco Partner', 'Zero Single-Use Plastics'],
+      materials: ['Sustainably Sourced Materials'],
+      packagingType: '100% Recycled Kraft Paper',
+      plasticSavedLbs: 1.5,
+      co2OffsetKg: 3.0,
+      countryOfOrigin: 'USA',
+      createdAt: new Date().toISOString()
+    };
+
+    const created = await db.insertAdminProductAsync(newProduct);
+    return res.status(201).json(created);
+  } catch (err: any) {
+    console.error('[Admin API] Error creating admin product:', err);
+    return res.status(500).json({ error: err?.message || 'Failed to create product.' });
+  }
+});
+
+app.delete('/api/admin/products/:id', adminAuth, async (req, res) => {
+  try {
+    const id = String(req.params.id || '').trim();
+    if (!id) {
+      return res.status(400).json({ error: 'Product _id is required.' });
+    }
+    const deleted = await db.deleteAdminProductAsync(id);
+    if (!deleted) {
+      return res.status(404).json({ error: 'Product not found.' });
+    }
+    return res.json({ success: true, deletedId: id, message: 'Product deleted from catalog.' });
+  } catch (err: any) {
+    console.error('[Admin API] Error deleting admin product:', err);
+    return res.status(500).json({ error: err?.message || 'Failed to delete product.' });
+  }
+});
+
 // ==================== PRODUCTS API ====================
 app.get('/api/products', (req, res) => {
-  const products = db.getProducts();
+  const products = db.getPublicProducts();
   res.json(products);
 });
 
@@ -777,20 +1099,112 @@ app.delete('/api/products/:id', (req, res) => {
 });
 
 // ==================== ORDERS API ====================
+function generateUniqueOrderIdentifiers(): { id: string; orderNumber: string } {
+  const existingOrders = db.getOrders();
+  const existingIds = new Set(existingOrders.map((o) => o.id));
+  const existingNumbers = new Set(existingOrders.map((o) => o.orderNumber));
+
+  const dateStamp = new Date().toISOString().slice(0, 10).replace(/-/g, '');
+
+  let id = '';
+  do {
+    id = `ord-${crypto.randomUUID()}`;
+  } while (existingIds.has(id));
+
+  let orderNumber = '';
+  do {
+    const suffix = crypto.randomBytes(4).toString('hex').toUpperCase();
+    orderNumber = `ECO-US-${dateStamp}-${suffix}`;
+  } while (existingNumbers.has(orderNumber));
+
+  return { id, orderNumber };
+}
+
+function splitOrderIntoVendorSubOrders(
+  parentOrder: Omit<Order, 'subOrders'>,
+  destinationCode: string
+): VendorSubOrder[] {
+  const existingSubOrderIds = new Set(db.getAllSubOrders().map((s) => s.id));
+  const groupedByVendor = new Map<string, { vendorName: string; items: CartItem[] }>();
+
+  for (const item of parentOrder.items) {
+    const vendorId = item.product?.companyId || 'unknown-vendor';
+    const vendorName = item.product?.companyName || 'Verified Eco Partner';
+    const existing = groupedByVendor.get(vendorId);
+    if (existing) {
+      existing.items.push(item);
+    } else {
+      groupedByVendor.set(vendorId, { vendorName, items: [item] });
+    }
+  }
+
+  const subOrders: VendorSubOrder[] = [];
+  let vendorIndex = 1;
+
+  for (const [vendorId, group] of groupedByVendor.entries()) {
+    let subId = '';
+    do {
+      subId = `sub-${crypto.randomUUID()}`;
+    } while (existingSubOrderIds.has(subId));
+    existingSubOrderIds.add(subId);
+
+    const vendorSubtotal = Number(
+      group.items.reduce((sum, it) => sum + it.product.price * it.quantity, 0).toFixed(2)
+    );
+    const vendorPlastic = Number(
+      group.items.reduce((sum, it) => sum + (it.product.plasticSavedLbs || 1.5) * it.quantity, 0).toFixed(1)
+    );
+    const vendorCo2 = Number(
+      group.items.reduce((sum, it) => sum + (it.product.co2OffsetKg || 4.0) * it.quantity, 0).toFixed(1)
+    );
+
+    subOrders.push({
+      id: subId,
+      subOrderNumber: `${parentOrder.orderNumber}-V${vendorIndex}`,
+      parentOrderId: parentOrder.id,
+      parentOrderNumber: parentOrder.orderNumber,
+      vendorId,
+      vendorName: group.vendorName,
+      items: group.items,
+      subtotal: vendorSubtotal,
+      status: parentOrder.status,
+      paymentStatus: parentOrder.paymentStatus,
+      trackingNumber: `${destinationCode}-CARB-ZERO-${Math.floor(100000 + Math.random() * 900000)}-V${vendorIndex}`,
+      plasticEliminatedLbs: vendorPlastic,
+      co2OffsetKg: vendorCo2,
+      date: parentOrder.date,
+      customerName: parentOrder.customerName,
+      customerEmail: parentOrder.customerEmail,
+      destinationCountry: parentOrder.destinationCountry,
+      destinationCity: parentOrder.destinationCity,
+      shippingAddress: parentOrder.shippingAddress,
+      packagingOption: parentOrder.packagingOption,
+      currency: parentOrder.currency
+    });
+    vendorIndex += 1;
+  }
+
+  return subOrders;
+}
+
 app.get('/api/orders', (req, res) => {
   const orders = db.getOrders();
   res.json(orders);
 });
 
-app.post('/api/orders', (req, res) => {
+app.post('/api/orders', async (req, res) => {
   const body = req.body;
   if (!body.customerName || !body.items || body.items.length === 0) {
     return res.status(400).json({ error: 'Customer name and order items are required.' });
   }
 
-  const newOrder: Order = {
-    id: `ord-${Date.now()}`,
-    orderNumber: `ECO-US-${Math.floor(10000 + Math.random() * 90000)}`,
+  const { id, orderNumber } = generateUniqueOrderIdentifiers();
+  const matchedDest = WORLDWIDE_DESTINATIONS.find((d) => d.name === body.destinationCountry);
+  const destCode = matchedDest?.code || 'US';
+
+  const baseOrder: Omit<Order, 'subOrders'> = {
+    id,
+    orderNumber,
     date: new Date().toISOString().split('T')[0],
     customerName: body.customerName,
     customerEmail: body.customerEmail || 'eco.customer@worldwide.com',
@@ -804,13 +1218,28 @@ app.post('/api/orders', (req, res) => {
     total: body.total,
     currency: body.currency || 'USD',
     status: 'Processing',
+    paymentStatus: 'paid',
     plasticEliminatedLbs: body.plasticEliminatedLbs || 4.5,
     co2OffsetKg: body.co2OffsetKg || 9.2,
-    trackingNumber: `CARB-ZERO-${Math.floor(100000 + Math.random() * 900000)}`
+    trackingNumber: `${destCode}-CARB-ZERO-${Math.floor(100000 + Math.random() * 900000)}`
+  };
+
+  const newOrder: Order = {
+    ...baseOrder,
+    subOrders: splitOrderIntoVendorSubOrders(baseOrder, destCode)
   };
 
   const saved = db.addOrder(newOrder);
-  res.status(201).json(saved);
+  const emailDelivery = await dispatchOrderConfirmationEmailOnce({
+    order: saved,
+    paymentMethod: body.paymentMethod || 'Card Payment',
+    paidAt: new Date().toLocaleString(),
+    carrier: matchedDest?.carbonNeutralCarrier,
+    estimatedDelivery: matchedDest?.estimatedDeliveryDays,
+    isDemo: Boolean(body.isDemo)
+  });
+
+  res.status(201).json({ ...saved, emailDelivery });
 });
 
 app.patch('/api/orders/:id/status', (req, res) => {
@@ -823,7 +1252,118 @@ app.patch('/api/orders/:id/status', (req, res) => {
   res.json(updated);
 });
 
+// Vendor-isolated sub-order fulfillment endpoints (each local shop only sees and fulfills its own items)
+app.get('/api/vendors/:vendorId/sub-orders', (req, res) => {
+  const { vendorId } = req.params;
+  const vendorSubOrders = db.getVendorSubOrders(vendorId);
+  res.json(vendorSubOrders);
+});
+
+app.patch('/api/vendors/:vendorId/sub-orders/:subOrderId/status', (req, res) => {
+  const { vendorId, subOrderId } = req.params;
+  const { status } = req.body || {};
+
+  if (!status) {
+    return res.status(400).json({ error: 'Fulfillment status is required.' });
+  }
+
+  const result = db.updateVendorSubOrderStatus(subOrderId, status, vendorId);
+  if (!result) {
+    return res.status(404).json({ error: 'Vendor sub-order not found.' });
+  }
+  if (result.forbidden) {
+    return res.status(403).json({ error: 'Access denied: this sub-order belongs to another store.' });
+  }
+
+  return res.json({
+    subOrder: result.subOrder,
+    parentOrder: result.parentOrder
+  });
+});
+
+app.patch('/api/sub-orders/:subOrderId/status', (req, res) => {
+  const { subOrderId } = req.params;
+  const { status } = req.body || {};
+
+  if (!status) {
+    return res.status(400).json({ error: 'Fulfillment status is required.' });
+  }
+
+  const result = db.updateVendorSubOrderStatus(subOrderId, status);
+  if (!result) {
+    return res.status(404).json({ error: 'Sub-order not found.' });
+  }
+
+  return res.json({
+    subOrder: result.subOrder,
+    parentOrder: result.parentOrder
+  });
+});
+
 // ==================== STRIPE PAYMENTS API ====================
+app.get('/api/payments/config', (_req, res) => {
+  const publishableKey = getStripePublishableKey();
+  return res.json({
+    publishableKey,
+    isTestMode: publishableKey.startsWith('pk_test_'),
+    configured: Boolean(publishableKey)
+  });
+});
+
+app.post('/api/payments/calculate-tax', async (req, res) => {
+  try {
+    const {
+      items,
+      destinationCountry,
+      destinationCity,
+      destinationState,
+      shippingAddress,
+      postalCode,
+      shippingFeeUsd
+    } = req.body || {};
+
+    if (!Array.isArray(items) || items.length === 0) {
+      return res.status(400).json({ error: 'Cart items are required to calculate tax.' });
+    }
+
+    const catalogProducts = db.getProducts();
+    const resolvedItems: CartItem[] = [];
+
+    for (const rawItem of items) {
+      const productId = rawItem?.productId || rawItem?.product?.id;
+      const quantity = Number(rawItem?.quantity);
+
+      if (!productId || !Number.isInteger(quantity) || quantity <= 0) {
+        return res.status(400).json({ error: 'Invalid cart item or quantity.' });
+      }
+
+      const dbProduct = catalogProducts.find((p) => p.id === productId);
+      if (dbProduct) {
+        resolvedItems.push({ product: db.toPublicProduct(dbProduct), quantity });
+      } else if (rawItem?.product && typeof rawItem.product.price === 'number') {
+        resolvedItems.push({ product: rawItem.product, quantity });
+      } else {
+        return res.status(400).json({ error: `Product not found in catalog: ${productId}` });
+      }
+    }
+
+    const taxResult = await calculateStripeTax({
+      items: resolvedItems,
+      shippingFeeUsd: typeof shippingFeeUsd === 'number' ? shippingFeeUsd : 0,
+      destinationCountry,
+      destinationCity,
+      destinationState,
+      shippingAddress,
+      postalCode
+    });
+
+    return res.json(taxResult);
+  } catch (err: any) {
+    console.error('[Stripe Tax] Error in calculate-tax:', err);
+    return res.status(500).json({ error: err?.message || 'Failed to calculate Stripe Tax.' });
+  }
+});
+
 app.post('/api/payments/create-payment-intent', async (req, res) => {
   try {
     const {
@@ -832,7 +1372,9 @@ app.post('/api/payments/create-payment-intent', async (req, res) => {
       customerEmail,
       destinationCountry,
       destinationCity,
+      destinationState,
       shippingAddress,
+      postalCode,
       packagingOption,
       currency
     } = req.body || {};
@@ -865,7 +1407,7 @@ app.post('/api/payments/create-payment-intent', async (req, res) => {
         return res.status(400).json({ error: `Product not found in catalog: ${productId}` });
       }
 
-      resolvedItems.push({ product: dbProduct, quantity });
+      resolvedItems.push({ product: db.toPublicProduct(dbProduct), quantity });
       subtotalUsd += dbProduct.price * quantity;
       totalPlasticLbs += (dbProduct.plasticSavedLbs || 1.5) * quantity;
       totalCo2Kg += (dbProduct.co2OffsetKg || 4.0) * quantity;
@@ -878,18 +1420,24 @@ app.post('/api/payments/create-payment-intent', async (req, res) => {
       WORLDWIDE_DESTINATIONS.find((d) => d.code === 'US') ||
       WORLDWIDE_DESTINATIONS[0];
 
-    const shippingFeeUsd =
-      subtotalUsd >= matchedDestination.freeShippingThresholdUsd
-        ? 0
-        : matchedDestination.shippingCostUsd;
+    const shippingFeeUsd = 0;
 
     const resolvedPackaging =
       typeof packagingOption === 'string' && packagingOption.trim()
         ? packagingOption.trim()
         : '100% Recycled Kraft Paper';
-    const packagingFeeUsd = resolvedPackaging.includes('Mushroom') ? 3.0 : 0.0;
 
-    const totalUsd = Number((subtotalUsd + shippingFeeUsd + packagingFeeUsd).toFixed(2));
+    const taxResult = await calculateStripeTax({
+      items: resolvedItems,
+      shippingFeeUsd,
+      destinationCountry: matchedDestination.name,
+      destinationCity,
+      destinationState,
+      shippingAddress,
+      postalCode
+    });
+
+    const totalUsd = Number((subtotalUsd + shippingFeeUsd + taxResult.taxAmountUsd).toFixed(2));
     const amountInCents = Math.round(totalUsd * 100);
 
     if (amountInCents < 50) {
@@ -910,9 +1458,11 @@ app.post('/api/payments/create-payment-intent', async (req, res) => {
         ? customerEmail.trim()
         : 'eco.customer@worldwide.com';
 
-    const pendingOrder: Order = {
-      id: `ord-${Date.now()}`,
-      orderNumber: `ECO-US-${Math.floor(10000 + Math.random() * 90000)}`,
+    const { id: uniqueOrderId, orderNumber: uniqueOrderNumber } = generateUniqueOrderIdentifiers();
+
+    const basePendingOrder: Omit<Order, 'subOrders'> = {
+      id: uniqueOrderId,
+      orderNumber: uniqueOrderNumber,
       date: new Date().toISOString().split('T')[0],
       customerName: customerName.trim(),
       customerEmail: cleanEmail,
@@ -928,6 +1478,11 @@ app.post('/api/payments/create-payment-intent', async (req, res) => {
       items: resolvedItems,
       subtotal: subtotalUsd,
       shippingFee: shippingFeeUsd,
+      taxAmount: taxResult.taxAmountUsd,
+      taxRatePercent: taxResult.taxRatePercent,
+      taxCalculationId: taxResult.taxCalculationId,
+      taxSource: taxResult.source,
+      taxBreakdown: taxResult.taxBreakdown,
       packagingOption: resolvedPackaging,
       total: totalUsd,
       currency: currency || 'USD',
@@ -938,6 +1493,13 @@ app.post('/api/payments/create-payment-intent', async (req, res) => {
       trackingNumber: `${matchedDestination.code}-CARB-ZERO-${Math.floor(100000 + Math.random() * 900000)}`
     };
 
+    const vendorSubOrders = splitOrderIntoVendorSubOrders(basePendingOrder, matchedDestination.code);
+
+    const pendingOrder: Order = {
+      ...basePendingOrder,
+      subOrders: vendorSubOrders
+    };
+
     const savedOrder = db.addOrder(pendingOrder);
 
     try {
@@ -946,9 +1508,32 @@ app.post('/api/payments/create-payment-intent', async (req, res) => {
         currency: 'usd',
         automatic_payment_methods: { enabled: true },
         receipt_email: cleanEmail.includes('@') ? cleanEmail : undefined,
+        shipping: {
+          name: customerName.trim(),
+          address: {
+            line1:
+              typeof shippingAddress === 'string' && shippingAddress.trim()
+                ? shippingAddress.trim()
+                : '123 Earth Way',
+            city:
+              typeof destinationCity === 'string' && destinationCity.trim()
+                ? destinationCity.trim()
+                : 'Global City',
+            postal_code:
+              typeof postalCode === 'string' && postalCode.trim()
+                ? postalCode.trim()
+                : undefined,
+            country: matchedDestination.code
+          }
+        },
         metadata: {
           orderId: savedOrder.id,
-          orderNumber: savedOrder.orderNumber
+          orderNumber: savedOrder.orderNumber,
+          vendorCount: String(vendorSubOrders.length),
+          subOrderIds: vendorSubOrders.map((s) => s.id).join(',').slice(0, 500),
+          taxAmountUsd: String(taxResult.taxAmountUsd),
+          taxSource: taxResult.source,
+          ...(taxResult.taxCalculationId ? { taxCalculationId: taxResult.taxCalculationId } : {})
         }
       });
 
@@ -959,8 +1544,16 @@ app.post('/api/payments/create-payment-intent', async (req, res) => {
       return res.status(201).json({
         clientSecret: paymentIntent.client_secret,
         orderId: savedOrder.id,
+        orderNumber: savedOrder.orderNumber,
         paymentIntentId: paymentIntent.id,
+        subOrders: vendorSubOrders,
         amount: amountInCents,
+        subtotalUsd,
+        taxAmountUsd: taxResult.taxAmountUsd,
+        taxRatePercent: taxResult.taxRatePercent,
+        taxCalculationId: taxResult.taxCalculationId,
+        taxSource: taxResult.source,
+        taxBreakdown: taxResult.taxBreakdown,
         totalUsd
       });
     } catch (stripeErr: any) {
@@ -993,7 +1586,9 @@ app.post('/api/payments/confirm-order', async (req, res) => {
       });
     }
 
-    const paymentIntent = await stripe.paymentIntents.retrieve(paymentIntentId);
+    const paymentIntent = await stripe.paymentIntents.retrieve(paymentIntentId, {
+      expand: ['payment_method']
+    });
     const resolvedOrderId =
       (typeof orderId === 'string' && orderId.trim()) ||
       paymentIntent.metadata?.orderId;
@@ -1015,11 +1610,32 @@ app.post('/api/payments/confirm-order', async (req, res) => {
     }
 
     if (paymentIntent.status === 'succeeded') {
-      const updatedOrder = db.updateOrderPayment(order.id, {
+      let updatedOrder = db.updateOrderPayment(order.id, {
         paymentStatus: 'paid',
         paymentIntentId: paymentIntent.id
+      }) || order;
+
+      updatedOrder = await ensureStripeTaxTransactionCommitted(
+        updatedOrder,
+        paymentIntent.metadata?.taxCalculationId
+      );
+
+      const paymentMethodLabel = extractStripePaymentMethodLabel(paymentIntent);
+      const paidAt = new Date((paymentIntent.created || Math.floor(Date.now() / 1000)) * 1000).toLocaleString();
+      const emailDelivery = await dispatchOrderConfirmationEmailOnce({
+        order: updatedOrder,
+        paymentMethod: paymentMethodLabel,
+        paidAt,
+        isDemo: false
       });
-      return res.json({ success: true, order: updatedOrder });
+
+      return res.json({
+        success: true,
+        order: updatedOrder,
+        paymentMethod: paymentMethodLabel,
+        paidAt,
+        emailDelivery
+      });
     }
 
     if (paymentIntent.status === 'processing') {
@@ -1045,6 +1661,48 @@ app.post('/api/payments/confirm-order', async (req, res) => {
   } catch (err: any) {
     console.error('[Stripe] Error in confirm-order:', err);
     return res.status(500).json({ error: err?.message || 'Failed to confirm order payment.' });
+  }
+});
+
+// Send purchase & payment confirmation email (used by Demo Checkout and manual receipt triggers)
+app.post('/api/payments/send-confirmation-email', async (req, res) => {
+  try {
+    const { order, paymentMethod, paidAt, carrier, estimatedDelivery, isDemo } = req.body || {};
+
+    if (!order || !order.orderNumber || !order.customerEmail) {
+      return res.status(400).json({
+        success: false,
+        error: 'Order details and a valid customerEmail are required.'
+      });
+    }
+
+    const emailDelivery = await dispatchOrderConfirmationEmailOnce({
+      order,
+      paymentMethod,
+      paidAt,
+      carrier,
+      estimatedDelivery,
+      isDemo: Boolean(isDemo)
+    });
+
+    if (!emailDelivery.success) {
+      return res.status(502).json({
+        success: false,
+        error: emailDelivery.error || 'Failed to deliver purchase confirmation email.',
+        emailDelivery
+      });
+    }
+
+    return res.json({
+      success: true,
+      emailDelivery
+    });
+  } catch (err: any) {
+    console.error('[EcoSphere Mailer] Error in send-confirmation-email:', err);
+    return res.status(500).json({
+      success: false,
+      error: err?.message || 'Unexpected error sending purchase confirmation email.'
+    });
   }
 });
 
@@ -1108,8 +1766,28 @@ app.get('/api/stats', (req, res) => {
   res.json(stats);
 });
 
-app.listen(PORT, async () => {
+// Serve built frontend in production (e.g., Render Web Service)
+const distDir = path.join(__dirname, '..', 'dist');
+if (fs.existsSync(distDir)) {
+  app.use(express.static(distDir));
+  app.get('*', (req, res, next) => {
+    if (req.path.startsWith('/api/')) {
+      return next();
+    }
+    return res.sendFile(path.join(distDir, 'index.html'));
+  });
+}
+
+app.listen(Number(PORT), '0.0.0.0', async () => {
   console.log(`🌿 EcoSphere Backend REST Server listening on port ${PORT}`);
   console.log(`   API endpoints available at http://localhost:${PORT}/api/`);
+  await db.connectMongo();
   await validateSmtpOnStartup();
 });
+
+const shutdownGracefully = async () => {
+  await db.disconnectMongo();
+  process.exit(0);
+};
+process.on('SIGINT', shutdownGracefully);
+process.on('SIGTERM', shutdownGracefully);

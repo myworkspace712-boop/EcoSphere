@@ -3,7 +3,12 @@ import { AppProvider, useApp } from './context/AppContext';
 import { Header } from './components/common/Header';
 import { Footer } from './components/common/Footer';
 import { HomePage } from './components/home/HomePage';
-import { AdminDashboard } from './components/admin/AdminDashboard';
+import { ProductsPage } from './components/store/ProductsPage';
+import { AboutUsPage } from './components/pages/AboutUsPage';
+import { ContactUsPage } from './components/pages/ContactUsPage';
+import { TermsOfServicePage, PrivacyPolicyPage, CookiePolicyPage } from './components/pages/LegalPages';
+import { CookieConsentBanner } from './components/common/CookieConsentBanner';
+import { AdminOnboardingPage } from './components/admin/AdminOnboardingPage';
 import { AuthPage } from './components/auth/AuthPage';
 import { ForgotPasswordPage } from './components/auth/ForgotPasswordPage';
 import { ResetPasswordPage } from './components/auth/ResetPasswordPage';
@@ -207,19 +212,43 @@ const ToastContainer: React.FC = () => {
 };
 
 const MainContent: React.FC = () => {
-  const { currentView, currentUser } = useApp();
+  const { currentView } = useApp();
 
   return (
     <div className="min-h-screen flex flex-col bg-[#FAF9F5] text-stone-800">
       <Header />
 
       <main className="flex-1">
-        {(currentView === 'home' || currentView === 'store' || (currentView === 'admin' && currentUser?.role !== 'admin')) && (
+        {currentView === 'home' && (
           <HomePage />
         )}
 
-        {currentView === 'admin' && currentUser?.role === 'admin' && (
-          <AdminDashboard />
+        {currentView === 'store' && (
+          <ProductsPage />
+        )}
+
+        {currentView === 'about' && (
+          <AboutUsPage />
+        )}
+
+        {currentView === 'contact' && (
+          <ContactUsPage />
+        )}
+
+        {currentView === 'terms' && (
+          <TermsOfServicePage />
+        )}
+
+        {currentView === 'privacy' && (
+          <PrivacyPolicyPage />
+        )}
+
+        {currentView === 'cookies' && (
+          <CookiePolicyPage />
+        )}
+
+        {currentView === 'admin' && (
+          <AdminOnboardingPage />
         )}
 
         {currentView === 'account' && (
@@ -238,6 +267,7 @@ const MainContent: React.FC = () => {
       <Footer />
 
       {/* Overlays and Modals */}
+      <CookieConsentBanner />
       <EmailVerificationModal />
       <CartDrawer />
       <CheckoutModal />

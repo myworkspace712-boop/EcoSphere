@@ -41,9 +41,12 @@ export const AdminDashboard: React.FC = () => {
     updateProduct, 
     deleteProduct, 
     updateOrderStatus, 
+    updateSubOrderStatus,
     runEcoAuditCheck,
     showToast
   } = useApp();
+
+  const [selectedVendorFulfillmentId, setSelectedVendorFulfillmentId] = useState<string>('ALL');
 
   // Modals for admin creation
   const [isAddCompanyOpen, setIsAddCompanyOpen] = useState(false);
@@ -554,90 +557,260 @@ export const AdminDashboard: React.FC = () => {
       )}
 
       {/* TAB 4: WORLDWIDE ORDERS TRACKER */}
-      {activeAdminTab === 'orders' && (
+      {activeAdminTab === 'orders' && (() => {
+        const vendorSubOrders =
+          selectedVendorFulfillmentId === 'ALL'
+            ? []
+            : orders
+                .flatMap((o) => o.subOrders || [])
+                .filter((sub) => sub.vendorId === selectedVendorFulfillmentId);
+        const activeVendorName =
+          companies.find((c) => c.id === selectedVendorFulfillmentId)?.name || 'Selected Store';
+
+        return (
         <div className="bg-white rounded-2xl border border-stone-200 shadow-sm overflow-hidden">
-          <div className="p-5 border-b border-stone-200 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+          <div className="p-5 border-b border-stone-200 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
             <div>
               <h3 className="font-serif text-lg font-bold text-forest-950">
-                Worldwide Sustainable Orders & Fulfillment
+                Worldwide Sustainable Orders &amp; Vendor Sub-Order Fulfillment
               </h3>
               <p className="text-xs text-stone-500">
-                Live international parcels departing from certified zero-waste packing facilities.
+                {selectedVendorFulfillmentId === 'ALL'
+                  ? 'One parent Order ID per payment, automatically split into vendor sub-orders for each store.'
+                  : `Vendor-isolated fulfillment view for ${activeVendorName}: showing only this shop's items and sub-orders.`}
               </p>
             </div>
 
-            <span className="text-xs font-semibold text-emerald-800 bg-emerald-50 px-3 py-1 rounded-full border border-emerald-200">
-              100% Carbon-Neutral Transit
-            </span>
+            <div className="flex flex-wrap items-center gap-2.5">
+              <label className="text-[11px] font-bold text-stone-600">Shop View:</label>
+              <select
+                value={selectedVendorFulfillmentId}
+                onChange={(e) => setSelectedVendorFulfillmentId(e.target.value)}
+                className="bg-stone-50 text-xs font-semibold text-forest-950 px-3 py-1.5 rounded-xl border border-stone-200 outline-none cursor-pointer"
+              >
+                <option value="ALL">All Stores (Parent Orders + Split Sub-Orders)</option>
+                {companies.map((comp) => (
+                  <option key={comp.id} value={comp.id}>
+                    {comp.name} (Vendor Only)
+                  </option>
+                ))}
+              </select>
+            </div>
           </div>
 
-          <div className="overflow-x-auto">
-            <table className="w-full text-left text-xs">
-              <thead className="bg-stone-50 text-stone-500 border-b border-stone-200">
-                <tr>
-                  <th className="p-3.5 font-bold">Order #</th>
-                  <th className="p-3.5 font-bold">Customer</th>
-                  <th className="p-3.5 font-bold">Destination</th>
-                  <th className="p-3.5 font-bold">Total Paid</th>
-                  <th className="p-3.5 font-bold">Packaging</th>
-                  <th className="p-3.5 font-bold">Status</th>
-                  <th className="p-3.5 font-bold text-right">Fulfillment</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-stone-100">
-                {orders.map((order) => (
-                  <tr key={order.id} className="hover:bg-stone-50/80 transition">
-                    <td className="p-3.5 font-mono font-bold text-forest-950">
-                      {order.orderNumber}
-                      <div className="text-[10px] text-stone-400 font-normal">{order.date}</div>
-                    </td>
-                    <td className="p-3.5 text-stone-800">
-                      <div className="font-semibold">{order.customerName}</div>
-                      <div className="text-[10px] text-stone-400">{order.customerEmail}</div>
-                    </td>
-                    <td className="p-3.5 text-stone-700">
-                      <div className="font-medium flex items-center gap-1">
-                        <Globe2 className="w-3.5 h-3.5 text-emerald-700" />
-                        {order.destinationCity}, {order.destinationCountry}
-                      </div>
-                      <div className="text-[10px] text-stone-400 font-mono">{order.trackingNumber}</div>
-                    </td>
-                    <td className="p-3.5 font-bold text-emerald-900">
-                      {formatPrice(order.total)}
-                    </td>
-                    <td className="p-3.5 text-stone-600 text-[10px]">
-                      {order.packagingOption}
-                    </td>
-                    <td className="p-3.5">
-                      <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${
-                        order.status === 'Delivered'
-                          ? 'bg-emerald-100 text-emerald-800'
-                          : order.status === 'Shipped Carbon-Neutral'
-                          ? 'bg-blue-100 text-blue-800'
-                          : 'bg-amber-100 text-amber-800'
-                      }`}>
-                        {order.status}
-                      </span>
-                    </td>
-                    <td className="p-3.5 text-right">
-                      <select
-                        value={order.status}
-                        onChange={(e) => updateOrderStatus(order.id, e.target.value as any)}
-                        className="bg-stone-50 text-[11px] p-1 rounded-lg border border-stone-200 outline-none cursor-pointer"
-                      >
-                        <option value="Processing">Processing</option>
-                        <option value="Eco-Packed">Eco-Packed</option>
-                        <option value="Shipped Carbon-Neutral">Shipped Carbon-Neutral</option>
-                        <option value="Delivered">Delivered</option>
-                      </select>
-                    </td>
+          {selectedVendorFulfillmentId === 'ALL' ? (
+            <div className="overflow-x-auto">
+              <table className="w-full text-left text-xs">
+                <thead className="bg-stone-50 text-stone-500 border-b border-stone-200">
+                  <tr>
+                    <th className="p-3.5 font-bold">Parent Order / ID</th>
+                    <th className="p-3.5 font-bold">Customer</th>
+                    <th className="p-3.5 font-bold">Destination</th>
+                    <th className="p-3.5 font-bold">Total Paid</th>
+                    <th className="p-3.5 font-bold">Vendor Sub-Orders</th>
+                    <th className="p-3.5 font-bold">Status</th>
+                    <th className="p-3.5 font-bold text-right">Parent Status</th>
                   </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+                </thead>
+                <tbody className="divide-y divide-stone-100">
+                  {orders.map((order) => (
+                    <React.Fragment key={order.id}>
+                      <tr className="hover:bg-stone-50/80 transition">
+                        <td className="p-3.5 font-mono font-bold text-forest-950">
+                          {order.orderNumber}
+                          <div className="text-[10px] text-stone-500 font-normal">ID: {order.id}</div>
+                          {order.paymentIntentId && (
+                            <div className="text-[10px] text-emerald-700 font-normal">
+                              TX: {order.paymentIntentId}
+                            </div>
+                          )}
+                          <div className="text-[10px] text-stone-400 font-normal">{order.date}</div>
+                        </td>
+                        <td className="p-3.5 text-stone-800">
+                          <div className="font-semibold">{order.customerName}</div>
+                          <div className="text-[10px] text-stone-400">{order.customerEmail}</div>
+                        </td>
+                        <td className="p-3.5 text-stone-700">
+                          <div className="font-medium flex items-center gap-1">
+                            <Globe2 className="w-3.5 h-3.5 text-emerald-700" />
+                            {order.destinationCity}, {order.destinationCountry}
+                          </div>
+                          <div className="text-[10px] text-stone-400 font-mono">{order.trackingNumber}</div>
+                        </td>
+                        <td className="p-3.5 font-bold text-emerald-900">
+                          {formatPrice(order.total)}
+                        </td>
+                        <td className="p-3.5">
+                          <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-800 border border-emerald-200">
+                            {(order.subOrders || []).length}{' '}
+                            {(order.subOrders || []).length === 1 ? 'Store' : 'Stores'}
+                          </span>
+                        </td>
+                        <td className="p-3.5">
+                          <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${
+                            order.status === 'Delivered'
+                              ? 'bg-emerald-100 text-emerald-800'
+                              : order.status === 'Shipped Carbon-Neutral'
+                              ? 'bg-blue-100 text-blue-800'
+                              : 'bg-amber-100 text-amber-800'
+                          }`}>
+                            {order.status}
+                          </span>
+                        </td>
+                        <td className="p-3.5 text-right">
+                          <select
+                            value={order.status}
+                            onChange={(e) => updateOrderStatus(order.id, e.target.value as Order['status'])}
+                            className="bg-stone-50 text-[11px] p-1 rounded-lg border border-stone-200 outline-none cursor-pointer"
+                          >
+                            <option value="Processing">Processing</option>
+                            <option value="Eco-Packed">Eco-Packed</option>
+                            <option value="Shipped Carbon-Neutral">Shipped Carbon-Neutral</option>
+                            <option value="Delivered">Delivered</option>
+                          </select>
+                        </td>
+                      </tr>
+
+                      {order.subOrders && order.subOrders.length > 0 && (
+                        <tr className="bg-stone-50/70">
+                          <td colSpan={7} className="px-4 py-3">
+                            <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                              {order.subOrders.map((sub) => (
+                                <div
+                                  key={sub.id}
+                                  className="bg-white rounded-xl p-3 border border-stone-200 space-y-2"
+                                >
+                                  <div className="flex items-center justify-between gap-2">
+                                    <div>
+                                      <div className="font-bold text-forest-950 text-xs">{sub.vendorName}</div>
+                                      <div className="text-[10px] font-mono text-stone-500">
+                                        {sub.subOrderNumber} • {sub.id}
+                                      </div>
+                                    </div>
+                                    <select
+                                      value={sub.status}
+                                      onChange={(e) =>
+                                        updateSubOrderStatus(sub.id, e.target.value as Order['status'], sub.vendorId)
+                                      }
+                                      className="bg-emerald-50/70 text-[11px] font-semibold text-emerald-950 p-1 rounded-lg border border-emerald-200 outline-none cursor-pointer"
+                                    >
+                                      <option value="Processing">Processing</option>
+                                      <option value="Eco-Packed">Eco-Packed</option>
+                                      <option value="Shipped Carbon-Neutral">Shipped Carbon-Neutral</option>
+                                      <option value="Delivered">Delivered</option>
+                                    </select>
+                                  </div>
+                                  <div className="text-[11px] text-stone-600 space-y-1">
+                                    {sub.items.map((item) => (
+                                      <div key={item.product.id} className="flex justify-between gap-2">
+                                        <span className="truncate">
+                                          {item.quantity}x {item.product.name}
+                                        </span>
+                                        <span className="font-semibold text-stone-800 shrink-0">
+                                          {formatPrice(item.product.price * item.quantity)}
+                                        </span>
+                                      </div>
+                                    ))}
+                                  </div>
+                                  <div className="pt-1.5 border-t border-stone-100 flex items-center justify-between text-[10px] text-stone-500">
+                                    <span className="font-mono">{sub.trackingNumber}</span>
+                                    <span className="font-bold text-emerald-800">
+                                      Store Subtotal: {formatPrice(sub.subtotal)}
+                                    </span>
+                                  </div>
+                                </div>
+                              ))}
+                            </div>
+                          </td>
+                        </tr>
+                      )}
+                    </React.Fragment>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          ) : (
+            <div className="overflow-x-auto">
+              {vendorSubOrders.length > 0 ? (
+                <table className="w-full text-left text-xs">
+                  <thead className="bg-emerald-50/70 text-emerald-950 border-b border-emerald-200">
+                    <tr>
+                      <th className="p-3.5 font-bold">Vendor Sub-Order</th>
+                      <th className="p-3.5 font-bold">Customer &amp; Destination</th>
+                      <th className="p-3.5 font-bold">{activeVendorName} Items Only</th>
+                      <th className="p-3.5 font-bold">Vendor Subtotal</th>
+                      <th className="p-3.5 font-bold">Status</th>
+                      <th className="p-3.5 font-bold text-right">Shop Fulfillment</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-stone-100">
+                    {vendorSubOrders.map((sub) => (
+                      <tr key={sub.id} className="hover:bg-stone-50/80 transition">
+                        <td className="p-3.5 font-mono font-bold text-forest-950">
+                          {sub.subOrderNumber}
+                          <div className="text-[10px] text-stone-500 font-normal">Sub ID: {sub.id}</div>
+                          <div className="text-[10px] text-stone-400 font-normal">
+                            Parent: {sub.parentOrderId}
+                          </div>
+                        </td>
+                        <td className="p-3.5 text-stone-700">
+                          <div className="font-semibold text-stone-900">{sub.customerName}</div>
+                          <div className="text-[10px] text-stone-500">
+                            {sub.destinationCity}, {sub.destinationCountry}
+                          </div>
+                          <div className="text-[10px] text-stone-400 font-mono">{sub.trackingNumber}</div>
+                        </td>
+                        <td className="p-3.5 text-stone-700 space-y-1">
+                          {sub.items.map((item) => (
+                            <div key={item.product.id} className="flex items-center justify-between gap-2">
+                              <span>
+                                {item.quantity}x <strong>{item.product.name}</strong>
+                              </span>
+                            </div>
+                          ))}
+                        </td>
+                        <td className="p-3.5 font-bold text-emerald-900">
+                          {formatPrice(sub.subtotal)}
+                        </td>
+                        <td className="p-3.5">
+                          <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${
+                            sub.status === 'Delivered'
+                              ? 'bg-emerald-100 text-emerald-800'
+                              : sub.status === 'Shipped Carbon-Neutral'
+                              ? 'bg-blue-100 text-blue-800'
+                              : 'bg-amber-100 text-amber-800'
+                          }`}>
+                            {sub.status}
+                          </span>
+                        </td>
+                        <td className="p-3.5 text-right">
+                          <select
+                            value={sub.status}
+                            onChange={(e) =>
+                              updateSubOrderStatus(sub.id, e.target.value as Order['status'], sub.vendorId)
+                            }
+                            className="bg-stone-50 text-[11px] p-1 rounded-lg border border-stone-200 outline-none cursor-pointer"
+                          >
+                            <option value="Processing">Processing</option>
+                            <option value="Eco-Packed">Eco-Packed</option>
+                            <option value="Shipped Carbon-Neutral">Shipped Carbon-Neutral</option>
+                            <option value="Delivered">Delivered</option>
+                          </select>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              ) : (
+                <div className="p-10 text-center text-xs text-stone-500">
+                  No sub-orders found yet for <strong>{activeVendorName}</strong>.
+                </div>
+              )}
+            </div>
+          )}
         </div>
-      )}
+        );
+      })()}
 
       {/* TAB 5: AUDITS & COMPLIANCE LOG */}
       {activeAdminTab === 'compliance' && (
