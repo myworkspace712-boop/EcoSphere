@@ -1490,6 +1490,23 @@ app.post('/api/payments/create-payment-intent', async (req, res) => {
       });
     }
 
+    const publishableKey = getStripePublishableKey();
+    const secretKey = (process.env.STRIPE_SECRET_KEY || '').trim();
+    const secretIsTest = secretKey.startsWith('sk_test_');
+    const secretIsLive = secretKey.startsWith('sk_live_');
+    const pubIsTest = publishableKey.startsWith('pk_test_');
+    const pubIsLive = publishableKey.startsWith('pk_live_');
+
+    if ((secretIsTest && pubIsLive) || (secretIsLive && pubIsTest)) {
+      return res.status(400).json({
+        error: `Stripe key mode mismatch: STRIPE_SECRET_KEY is in ${
+          secretIsTest ? 'test (sk_test_)' : 'live (sk_live_)'
+        } mode, but the publishable key is in ${
+          pubIsTest ? 'test (pk_test_)' : 'live (pk_live_)'
+        } mode. Pair pk_test_ with sk_test_ or pk_live_ with sk_live_.`
+      });
+    }
+
     const cleanEmail =
       typeof customerEmail === 'string' && customerEmail.trim()
         ? customerEmail.trim()
@@ -1538,6 +1555,7 @@ app.post('/api/payments/create-payment-intent', async (req, res) => {
     };
 
     const savedOrder = db.addOrder(pendingOrder);
+    await db.flushMongoSync();
 
     try {
       const paymentIntent = await stripe.paymentIntents.create({
@@ -1577,9 +1595,11 @@ app.post('/api/payments/create-payment-intent', async (req, res) => {
       db.updateOrderPayment(savedOrder.id, {
         paymentIntentId: paymentIntent.id
       });
+      await db.flushMongoSync();
 
       return res.status(201).json({
         clientSecret: paymentIntent.client_secret,
+        publishableKey,
         orderId: savedOrder.id,
         orderNumber: savedOrder.orderNumber,
         paymentIntentId: paymentIntent.id,
@@ -1620,6 +1640,23 @@ app.post('/api/payments/confirm-order', async (req, res) => {
     } catch (configErr: any) {
       return res.status(503).json({
         error: configErr.message || 'Stripe payment gateway is not configured on the server.'
+      });
+    }
+
+    const publishableKey = getStripePublishableKey();
+    const secretKey = (process.env.STRIPE_SECRET_KEY || '').trim();
+    const secretIsTest = secretKey.startsWith('sk_test_');
+    const secretIsLive = secretKey.startsWith('sk_live_');
+    const pubIsTest = publishableKey.startsWith('pk_test_');
+    const pubIsLive = publishableKey.startsWith('pk_live_');
+
+    if ((secretIsTest && pubIsLive) || (secretIsLive && pubIsTest)) {
+      return res.status(400).json({
+        error: `Stripe key mode mismatch: STRIPE_SECRET_KEY is in ${
+          secretIsTest ? 'test (sk_test_)' : 'live (sk_live_)'
+        } mode, but the publishable key is in ${
+          pubIsTest ? 'test (pk_test_)' : 'live (pk_live_)'
+        } mode. Pair pk_test_ with sk_test_ or pk_live_ with sk_live_.`
       });
     }
 

@@ -323,6 +323,10 @@ export class JsonDatabase {
       });
   }
 
+  async flushMongoSync(): Promise<void> {
+    await this.mongoSyncQueue;
+  }
+
   private persist() {
     this.persistLocalOnly();
     this.queueMongoSync();

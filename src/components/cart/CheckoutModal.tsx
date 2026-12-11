@@ -132,6 +132,7 @@ const StripePaymentForm: React.FC<StripePaymentFormProps> = ({
       type?: string;
       code?: string;
       decline_code?: string;
+      param?: string;
       message?: string;
     };
     paymentIntent?: { id: string; status: string };
@@ -144,8 +145,8 @@ const StripePaymentForm: React.FC<StripePaymentFormProps> = ({
         type: error.type,
         code: error.code,
         decline_code: error.decline_code,
-        message: error.message,
-        error
+        param: error.param,
+        message: error.message
       });
       const errorTag = error.code || error.type;
       setErrorMessage(
@@ -400,6 +401,7 @@ export const CheckoutModal: React.FC = () => {
   } = useApp();
 
   // Stripe client loader (from Vite env or backend /api/payments/config fallback)
+  const [activePublishableKey, setActivePublishableKey] = useState<string>(envPublishableKey);
   const [stripePromise, setStripePromise] = useState<Promise<StripeJs | null> | null>(() => initialStripePromise);
   const [isStripeTestMode, setIsStripeTestMode] = useState<boolean>(envPublishableKey.startsWith('pk_test_'));
 
@@ -472,8 +474,11 @@ export const CheckoutModal: React.FC = () => {
       .then((res) => (res.ok ? res.json() : null))
       .then((data) => {
         if (cancelled || !data?.publishableKey) return;
+        const serverKey = String(data.publishableKey).trim();
+        if (!serverKey) return;
+        setActivePublishableKey(serverKey);
         setIsStripeTestMode(Boolean(data.isTestMode));
-        setStripePromise(loadStripe(data.publishableKey));
+        setStripePromise(loadStripe(serverKey));
       })
       .catch(() => {
         // Handled cleanly in UI if Stripe isn't configured
@@ -757,6 +762,15 @@ export const CheckoutModal: React.FC = () => {
             : `Unable to initialize Stripe Checkout (${statusLabel}) (Endpoint: ${endpointUrl}). Please verify your server and Stripe keys.`
         );
         return;
+      }
+
+      const resolvedPublishableKey =
+        (typeof data.publishableKey === 'string' && data.publishableKey.trim()) ||
+        envPublishableKey;
+      if (resolvedPublishableKey && (resolvedPublishableKey !== activePublishableKey || !stripePromise)) {
+        setActivePublishableKey(resolvedPublishableKey);
+        setIsStripeTestMode(resolvedPublishableKey.startsWith('pk_test_'));
+        setStripePromise(loadStripe(resolvedPublishableKey));
       }
 
       setPreservedCartItems([...activeCart]);
@@ -1359,6 +1373,7 @@ export const CheckoutModal: React.FC = () => {
 
                     {stripePromise && stripeSession?.clientSecret ? (
                       <Elements
+                        key={`${activePublishableKey}:${stripeSession.clientSecret}`}
                         stripe={stripePromise}
                         options={{
                           clientSecret: stripeSession.clientSecret,
