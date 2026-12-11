@@ -351,6 +351,10 @@ app.get('/api/health', (req, res) => {
     status: 'ok',
     service: 'EcoSphere API Server',
     environment: 'development',
+    runtime: process.env.VERCEL ? 'vercel-serverless' : 'render-or-node',
+    renderService: process.env.RENDER_SERVICE_NAME || null,
+    hasStripeSecretKey: Boolean((process.env.STRIPE_SECRET_KEY || '').trim()),
+    hasMongoUri: Boolean((process.env.MONGODB_URI || '').trim()),
     timestamp: new Date().toISOString()
   });
 });
@@ -1627,8 +1631,8 @@ app.post('/api/payments/confirm-order', async (req, res) => {
       paymentIntent.metadata?.orderId;
 
     const order =
-      (resolvedOrderId ? db.getOrderById(resolvedOrderId) : undefined) ||
-      db.getOrderByPaymentIntentId(paymentIntent.id);
+      (resolvedOrderId ? await db.getOrderByIdAsync(resolvedOrderId) : undefined) ||
+      (await db.getOrderByPaymentIntentIdAsync(paymentIntent.id));
 
     if (!order) {
       return res.status(404).json({ error: 'Matching order not found.' });

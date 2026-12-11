@@ -128,15 +128,30 @@ const StripePaymentForm: React.FC<StripePaymentFormProps> = ({
   };
 
   const finalizeStripeResult = async (stripeResult: {
-    error?: { message?: string };
+    error?: {
+      type?: string;
+      code?: string;
+      decline_code?: string;
+      message?: string;
+    };
     paymentIntent?: { id: string; status: string };
   }) => {
     const { error, paymentIntent } = stripeResult;
 
     if (error) {
       sessionStorage.removeItem('ecosphere_pending_stripe_order_id');
+      console.error('[Stripe confirmPayment error]', {
+        type: error.type,
+        code: error.code,
+        decline_code: error.decline_code,
+        message: error.message,
+        error
+      });
+      const errorTag = error.code || error.type;
       setErrorMessage(
-        error.message || 'Payment could not be completed. Please check your payment details and try again.'
+        errorTag
+          ? `[${errorTag}] ${error.message || 'Payment could not be completed.'}`
+          : error.message || 'Payment could not be completed. Please check your payment details and try again.'
       );
       return;
     }
@@ -175,8 +190,20 @@ const StripePaymentForm: React.FC<StripePaymentFormProps> = ({
       const stripeResult = await stripe.confirmPayment({
         elements,
         confirmParams: {
-          return_url: `${window.location.origin}/checkout?step=confirmation`,
-          receipt_email: customerEmail || undefined
+          return_url: `${window.location.origin}/?payment_redirect=1`,
+          receipt_email: customerEmail || undefined,
+          payment_method_data: {
+            billing_details: {
+              name: customerName || DEMO_SHIPPING_DATA.name,
+              email: customerEmail || DEMO_SHIPPING_DATA.email,
+              address: {
+                country: billingAddress.country || 'US',
+                city: billingAddress.city || DEMO_SHIPPING_DATA.city,
+                line1: billingAddress.line1 || DEMO_SHIPPING_DATA.address,
+                postal_code: billingAddress.postal_code || DEMO_SHIPPING_DATA.postalCode
+              }
+            }
+          }
         },
         redirect: 'if_required'
       });
@@ -680,10 +707,14 @@ export const CheckoutModal: React.FC = () => {
 
     const controller = new AbortController();
     const timeoutId = window.setTimeout(() => controller.abort(), 60000);
+    const requestUrl = apiUrl('/api/payments/create-payment-intent');
+    const endpointUrl = /^https?:\/\//i.test(requestUrl)
+      ? requestUrl
+      : `${window.location.origin}${requestUrl}`;
 
     try {
       const formattedAddress = [address.trim(), postalCode.trim()].filter(Boolean).join(', ');
-      const res = await fetch(apiUrl('/api/payments/create-payment-intent'), {
+      const res = await fetch(requestUrl, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         signal: controller.signal,
@@ -722,8 +753,8 @@ export const CheckoutModal: React.FC = () => {
             : '';
         setStripeInitError(
           serverMessage
-            ? `${serverMessage} (${statusLabel})`
-            : `Unable to initialize Stripe Checkout (${statusLabel}). Please verify your server and Stripe keys.`
+            ? `${serverMessage} (${statusLabel}) (Endpoint: ${endpointUrl})`
+            : `Unable to initialize Stripe Checkout (${statusLabel}) (Endpoint: ${endpointUrl}). Please verify your server and Stripe keys.`
         );
         return;
       }
@@ -759,11 +790,11 @@ export const CheckoutModal: React.FC = () => {
     } catch (err: any) {
       if (err?.name === 'AbortError') {
         setStripeInitError(
-          'Payment server request timed out while waking up. Please wait a few seconds and click Continue to Payment again.'
+          `Payment server request timed out while waking up. Please wait a few seconds and click Continue to Payment again. (Endpoint: ${endpointUrl})`
         );
       } else {
         setStripeInitError(
-          err?.message || 'Network error while connecting to the Stripe payment server.'
+          `${err?.message || 'Network error while connecting to the Stripe payment server.'} (Endpoint: ${endpointUrl})`
         );
       }
     } finally {

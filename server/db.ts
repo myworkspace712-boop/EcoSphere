@@ -742,10 +742,56 @@ export class JsonDatabase {
     return order ? this.ensureOrderSubOrders(order) : undefined;
   }
 
+  async getOrderByIdAsync(id: string): Promise<Order | undefined> {
+    const localMatch = this.getOrderById(id);
+    if (localMatch) return localMatch;
+
+    if (this.mongoConnected && this.mongoDb && id) {
+      try {
+        await this.mongoSyncQueue;
+        const doc = await this.mongoDb.collection('orders').findOne({ id });
+        if (doc) {
+          const { _id, ...rest } = doc;
+          const hydrated = this.ensureOrderSubOrders(rest as unknown as Order);
+          if (!this.data.orders.some((o) => o.id === hydrated.id)) {
+            this.data.orders.unshift(hydrated);
+          }
+          return hydrated;
+        }
+      } catch (err) {
+        console.error('[EcoSphere MongoDB] Failed getOrderByIdAsync lookup:', err);
+      }
+    }
+    return undefined;
+  }
+
   getOrderByPaymentIntentId(paymentIntentId: string): Order | undefined {
     this.reloadIfChanged();
     const order = this.data.orders.find((o) => o.paymentIntentId === paymentIntentId);
     return order ? this.ensureOrderSubOrders(order) : undefined;
+  }
+
+  async getOrderByPaymentIntentIdAsync(paymentIntentId: string): Promise<Order | undefined> {
+    const localMatch = this.getOrderByPaymentIntentId(paymentIntentId);
+    if (localMatch) return localMatch;
+
+    if (this.mongoConnected && this.mongoDb && paymentIntentId) {
+      try {
+        await this.mongoSyncQueue;
+        const doc = await this.mongoDb.collection('orders').findOne({ paymentIntentId });
+        if (doc) {
+          const { _id, ...rest } = doc;
+          const hydrated = this.ensureOrderSubOrders(rest as unknown as Order);
+          if (!this.data.orders.some((o) => o.id === hydrated.id)) {
+            this.data.orders.unshift(hydrated);
+          }
+          return hydrated;
+        }
+      } catch (err) {
+        console.error('[EcoSphere MongoDB] Failed getOrderByPaymentIntentIdAsync lookup:', err);
+      }
+    }
+    return undefined;
   }
 
   getAllSubOrders(): VendorSubOrder[] {

@@ -38,7 +38,12 @@ function resolveEnvValue(key: string): string {
 export function getStripeClient(): Stripe {
   const secretKey = resolveEnvValue('STRIPE_SECRET_KEY');
   if (!secretKey) {
-    throw new Error('Stripe is not configured: STRIPE_SECRET_KEY is missing in server environment variables.');
+    const runtimeLabel = process.env.VERCEL
+      ? 'Vercel Serverless'
+      : process.env.RENDER_SERVICE_NAME || 'Render/Node server';
+    throw new Error(
+      `Stripe is not configured: STRIPE_SECRET_KEY is missing in ${runtimeLabel} environment variables.`
+    );
   }
 
   if (!cachedStripe || cachedSecretKey !== secretKey) {
