@@ -1,10 +1,10 @@
-import nodemailer from 'nodemailer';
+import nodemailer, { type Transporter } from 'nodemailer';
 import fs from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
 import dotenv from 'dotenv';
-import { CURRENCIES } from '../src/data/mockData.ts';
-import type { Order } from '../src/types/index.ts';
+import { CURRENCIES } from '../src/data/mockData.js';
+import type { Order } from '../src/types/index.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -81,7 +81,7 @@ export function getSmtpConfig(): SmtpSettings {
 /**
  * Creates a Nodemailer Transporter instance based on the authoritative .env SMTP settings.
  */
-export function createMailerTransport(customConfig?: SmtpSettings): nodemailer.Transporter {
+export function createMailerTransport(customConfig?: SmtpSettings): Transporter {
   const config = customConfig || getSmtpConfig();
   if (!config.user || !config.pass) {
     const err: MailerError = new Error('SMTP credentials are missing. Please configure SMTP_USER and SMTP_PASS in .env.');

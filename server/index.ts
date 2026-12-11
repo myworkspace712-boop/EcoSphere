@@ -6,21 +6,21 @@ import path from 'path';
 import dotenv from 'dotenv';
 import type Stripe from 'stripe';
 import { fileURLToPath } from 'url';
-import { db } from './db.ts';
-import { getStripeClient, getStripeWebhookSecret, getStripePublishableKey } from './stripe.ts';
-import { calculateStripeTax, commitStripeTaxTransaction } from './stripeTax.ts';
+import { db } from './db.js';
+import { getStripeClient, getStripeWebhookSecret, getStripePublishableKey } from './stripe.js';
+import { calculateStripeTax, commitStripeTaxTransaction } from './stripeTax.js';
 import { 
   sendVerificationEmail, 
   sendPasswordResetEmail,
   sendOrderConfirmationEmail,
-  OrderConfirmationEmailPayload,
+  type OrderConfirmationEmailPayload,
   getSmtpConfig, 
   testSmtpConnection, 
   validateSmtpOnStartup, 
-  SmtpSettings 
-} from './mailer.ts';
-import { WORLDWIDE_DESTINATIONS } from '../src/data/mockData.ts';
-import { Company, Product, CartItem, Order, VendorSubOrder, AuditRecord, AdminStats, User } from '../src/types/index.ts';
+  type SmtpSettings 
+} from './mailer.js';
+import { WORLDWIDE_DESTINATIONS } from '../src/data/mockData.js';
+import type { Company, Product, CartItem, Order, VendorSubOrder, AuditRecord, AdminStats, User } from '../src/types/index.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -29,6 +29,30 @@ const app = express();
 const PORT = process.env.PORT || 5000;
 
 app.use(cors());
+
+let mongoInitPromise: Promise<boolean> | null = null;
+function ensureMongoReady(): Promise<boolean> {
+  if (!mongoInitPromise) {
+    mongoInitPromise = db
+      .connectMongo()
+      .then((connected) => {
+        if (!connected && db.getConnectionStatus().error) {
+          mongoInitPromise = null;
+        }
+        return connected;
+      })
+      .catch(() => {
+        mongoInitPromise = null;
+        return false;
+      });
+  }
+  return mongoInitPromise;
+}
+
+app.use('/api', async (_req, _res, next) => {
+  await ensureMongoReady();
+  next();
+});
 
 // Deduplication guard so real Stripe webhook + confirm-order never send duplicate receipts
 const sentOrderConfirmationKeys = new Set<string>();
@@ -1766,28 +1790,32 @@ app.get('/api/stats', (req, res) => {
   res.json(stats);
 });
 
-// Serve built frontend in production (e.g., Render Web Service)
-const distDir = path.join(__dirname, '..', 'dist');
-if (fs.existsSync(distDir)) {
-  app.use(express.static(distDir));
-  app.get('*', (req, res, next) => {
-    if (req.path.startsWith('/api/')) {
-      return next();
-    }
-    return res.sendFile(path.join(distDir, 'index.html'));
+if (!process.env.VERCEL) {
+  // Serve built frontend in production (e.g., Render Web Service)
+  const distDir = path.join(__dirname, '..', 'dist');
+  if (fs.existsSync(distDir)) {
+    app.use(express.static(distDir));
+    app.get('*', (req, res, next) => {
+      if (req.path.startsWith('/api/')) {
+        return next();
+      }
+      return res.sendFile(path.join(distDir, 'index.html'));
+    });
+  }
+
+  app.listen(Number(PORT), '0.0.0.0', async () => {
+    console.log(`🌿 EcoSphere Backend REST Server listening on port ${PORT}`);
+    console.log(`   API endpoints available at http://localhost:${PORT}/api/`);
+    await ensureMongoReady();
+    await validateSmtpOnStartup();
   });
+
+  const shutdownGracefully = async () => {
+    await db.disconnectMongo();
+    process.exit(0);
+  };
+  process.on('SIGINT', shutdownGracefully);
+  process.on('SIGTERM', shutdownGracefully);
 }
 
-app.listen(Number(PORT), '0.0.0.0', async () => {
-  console.log(`🌿 EcoSphere Backend REST Server listening on port ${PORT}`);
-  console.log(`   API endpoints available at http://localhost:${PORT}/api/`);
-  await db.connectMongo();
-  await validateSmtpOnStartup();
-});
-
-const shutdownGracefully = async () => {
-  await db.disconnectMongo();
-  process.exit(0);
-};
-process.on('SIGINT', shutdownGracefully);
-process.on('SIGTERM', shutdownGracefully);
+export default app;

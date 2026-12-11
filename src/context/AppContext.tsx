@@ -376,10 +376,10 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           fetch('/api/audits').then((r) => r.ok ? r.json() : null),
         ]);
 
-        if (compRes) setCompanies(compRes);
-        if (prodRes) setProducts(prodRes);
-        if (ordRes) setOrders(ordRes);
-        if (audRes) setAuditLogs(audRes);
+        if (Array.isArray(compRes)) setCompanies(compRes);
+        if (Array.isArray(prodRes)) setProducts(prodRes);
+        if (Array.isArray(ordRes)) setOrders(ordRes);
+        if (Array.isArray(audRes)) setAuditLogs(audRes);
       } catch (err) {
         console.warn('Backend server not yet ready, using local initial data:', err);
       }

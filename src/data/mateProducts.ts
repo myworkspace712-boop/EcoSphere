@@ -1,4 +1,4 @@
-import { Product } from '../types';
+import type { Product } from '../types/index.js';
 
 // Complete MATE the Label catalog synced from matethelabel.com (104 products)
 export const MATE_THE_LABEL_PRODUCTS: Product[] = [

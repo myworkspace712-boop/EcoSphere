@@ -1,4 +1,5 @@
 import fs from 'fs';
+import os from 'os';
 import path from 'path';
 import { fileURLToPath } from 'url';
 import dotenv from 'dotenv';
@@ -8,13 +9,15 @@ import {
   INITIAL_PRODUCTS, 
   INITIAL_ORDERS, 
   INITIAL_AUDIT_LOGS 
-} from '../src/data/mockData.ts';
-import { Company, Product, AdminProductRecord, Order, VendorSubOrder, AuditRecord, User } from '../src/types/index.ts';
+} from '../src/data/mockData.js';
+import type { Company, Product, AdminProductRecord, Order, VendorSubOrder, AuditRecord, User } from '../src/types/index.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 const ENV_FILE = path.join(__dirname, '..', '.env');
-const DATA_DIR = path.join(__dirname, 'data');
+const DATA_DIR = process.env.VERCEL
+  ? path.join(os.tmpdir(), 'ecosphere-data')
+  : path.join(__dirname, 'data');
 const DB_FILE = path.join(DATA_DIR, 'db.json');
 
 if (fs.existsSync(ENV_FILE)) {
@@ -86,8 +89,12 @@ export class JsonDatabase {
   private mongoSyncQueue: Promise<void> = Promise.resolve();
 
   constructor() {
-    if (!fs.existsSync(DATA_DIR)) {
-      fs.mkdirSync(DATA_DIR, { recursive: true });
+    try {
+      if (!fs.existsSync(DATA_DIR)) {
+        fs.mkdirSync(DATA_DIR, { recursive: true });
+      }
+    } catch (err) {
+      console.warn('Could not initialize local data directory:', err);
     }
 
     if (fs.existsSync(DB_FILE)) {
@@ -482,12 +489,38 @@ export class JsonDatabase {
 
   toPublicProduct(product: Product): Product {
     const { brandEmail: _brandEmail, commissionPercent: _commissionPercent, ...safeProduct } = product;
+    const resolvedName = (safeProduct.name || safeProduct.title || 'Eco Product').trim();
+    const resolvedPrice = Number(safeProduct.price ?? safeProduct.priceUsd ?? 0);
+    const resolvedBrandId = (safeProduct.brandId || safeProduct.companyId || '').trim();
+    const resolvedBrandName = (safeProduct.brandName || safeProduct.companyName || '').trim();
+    const resolvedImage =
+      (safeProduct.imageUrl || (Array.isArray(safeProduct.images) ? safeProduct.images[0] : '') || '').trim();
+
     return {
       ...safeProduct,
-      brandId: safeProduct.brandId || safeProduct.companyId,
-      brandName: safeProduct.brandName || safeProduct.companyName,
-      title: safeProduct.title || safeProduct.name,
-      priceUsd: safeProduct.priceUsd ?? safeProduct.price
+      id: safeProduct.id || safeProduct._id || `prod-${Date.now()}`,
+      name: resolvedName,
+      title: safeProduct.title || resolvedName,
+      price: Number.isFinite(resolvedPrice) ? resolvedPrice : 0,
+      priceUsd: Number.isFinite(resolvedPrice) ? resolvedPrice : 0,
+      companyId: safeProduct.companyId || resolvedBrandId,
+      brandId: resolvedBrandId,
+      companyName: safeProduct.companyName || resolvedBrandName,
+      brandName: resolvedBrandName,
+      category: safeProduct.category || 'Home & Kitchen',
+      description: safeProduct.description || '',
+      shortDescription: safeProduct.shortDescription || safeProduct.description || '',
+      images:
+        Array.isArray(safeProduct.images) && safeProduct.images.length > 0
+          ? safeProduct.images
+          : resolvedImage
+          ? [resolvedImage]
+          : ['https://images.unsplash.com/photo-1542601906990-b4d3fb778b09?w=800&fit=crop&q=80'],
+      materials: Array.isArray(safeProduct.materials) ? safeProduct.materials : [],
+      certifications: Array.isArray(safeProduct.certifications) ? safeProduct.certifications : [],
+      ecoFeatures: Array.isArray(safeProduct.ecoFeatures) ? safeProduct.ecoFeatures : [],
+      rating: typeof safeProduct.rating === 'number' ? safeProduct.rating : 5.0,
+      reviewCount: typeof safeProduct.reviewCount === 'number' ? safeProduct.reviewCount : 0
     };
   }
 

@@ -1,5 +1,5 @@
-import { Company, Product, WorldwideDestination, CurrencyConfig, AuditRecord, Order, VendorSubOrder } from '../types';
-import { MATE_THE_LABEL_PRODUCTS } from './mateProducts';
+import type { Company, Product, WorldwideDestination, CurrencyConfig, AuditRecord, Order, VendorSubOrder } from '../types/index.js';
+import { MATE_THE_LABEL_PRODUCTS } from './mateProducts.js';
 
 export const CURRENCIES: Record<string, CurrencyConfig> = {
   USD: { code: 'USD', symbol: '$', rateAgainstUsd: 1.0, name: 'US Dollar' },

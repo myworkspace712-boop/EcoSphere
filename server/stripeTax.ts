@@ -1,7 +1,7 @@
 import type Stripe from 'stripe';
-import { getStripeClient } from './stripe.ts';
-import { WORLDWIDE_DESTINATIONS } from '../src/data/mockData.ts';
-import type { CartItem, ProductCategory, TaxBreakdownItem } from '../src/types/index.ts';
+import { getStripeClient } from './stripe.js';
+import { WORLDWIDE_DESTINATIONS } from '../src/data/mockData.js';
+import type { CartItem, ProductCategory, TaxBreakdownItem } from '../src/types/index.js';
 
 export interface StripeTaxCalculationInput {
   items: CartItem[];
