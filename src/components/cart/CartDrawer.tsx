@@ -19,12 +19,21 @@ export const CartDrawer: React.FC = () => {
     cartCount,
     cartSubtotalUsd,
     formatPrice,
-    setIsCheckoutOpen
+    setIsCheckoutOpen,
+    currentUser,
+    setCurrentView,
+    showToast
   } = useApp();
 
   if (!isCartOpen) return null;
 
   const handleProceedToCheckout = () => {
+    if (!currentUser) {
+      setIsCartOpen(false);
+      setCurrentView('account');
+      showToast('Sign In Required', 'Please sign in to your account before purchasing products.', 'info');
+      return;
+    }
     setIsCartOpen(false);
     setIsCheckoutOpen(true);
   };
@@ -145,7 +154,7 @@ export const CartDrawer: React.FC = () => {
                 onClick={handleProceedToCheckout}
                 className="w-full bg-forest-900 hover:bg-forest-800 text-white font-bold text-xs sm:text-sm py-3 px-4 rounded-xl shadow-lg transition flex items-center justify-center gap-2"
               >
-                <span>Proceed to Checkout</span>
+                <span>{currentUser ? 'Proceed to Checkout' : 'Sign In to Checkout'}</span>
                 <ArrowRight className="w-4 h-4 text-emerald-300" />
               </button>
             </div>

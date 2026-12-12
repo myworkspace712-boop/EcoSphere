@@ -397,7 +397,9 @@ export const CheckoutModal: React.FC = () => {
     packagingOption,
     lastCompletedOrder,
     setLastCompletedOrder,
-    currentUser
+    currentUser,
+    setCurrentView,
+    showToast
   } = useApp();
 
   // Stripe client loader (from Vite env or backend /api/payments/config fallback)
@@ -706,6 +708,13 @@ export const CheckoutModal: React.FC = () => {
   const handleContinueToPayment = async (e: React.FormEvent) => {
     e.preventDefault();
     if (isInitializingStripe || activeCart.length === 0) return;
+
+    if (!currentUser) {
+      setIsCheckoutOpen(false);
+      setCurrentView('account');
+      showToast('Sign In Required', 'Please sign in to your account before purchasing products.', 'info');
+      return;
+    }
 
     setStripeInitError(null);
     setIsInitializingStripe(true);
@@ -1157,6 +1166,36 @@ export const CheckoutModal: React.FC = () => {
                 className="w-full sm:w-auto bg-forest-900 hover:bg-forest-800 text-white font-bold text-sm py-3.5 px-8 rounded-xl transition shadow-md"
               >
                 Continue Exploring Catalog
+              </button>
+            </div>
+          </div>
+        ) : !currentUser ? (
+          /* Sign-In Required Gate on /checkout */
+          <div className="max-w-lg mx-auto bg-white rounded-3xl p-10 border border-stone-200 shadow-sm text-center space-y-4">
+            <div className="w-14 h-14 rounded-full bg-emerald-50 text-emerald-800 mx-auto flex items-center justify-center">
+              <Lock className="w-7 h-7" />
+            </div>
+            <h1 className="font-serif text-2xl font-bold text-forest-950">Sign In Required</h1>
+            <p className="text-xs sm:text-sm text-stone-500">
+              Please sign in to your account before completing your purchase.
+            </p>
+            <div className="flex flex-col sm:flex-row items-center justify-center gap-3 pt-2">
+              <button
+                type="button"
+                onClick={() => {
+                  handleLeaveCheckout();
+                  setCurrentView('account');
+                }}
+                className="w-full sm:w-auto bg-forest-900 hover:bg-forest-800 text-white font-bold text-xs sm:text-sm py-3 px-6 rounded-xl transition shadow"
+              >
+                Sign In to Continue
+              </button>
+              <button
+                type="button"
+                onClick={handleLeaveCheckout}
+                className="w-full sm:w-auto bg-stone-100 hover:bg-stone-200 text-stone-700 font-semibold text-xs sm:text-sm py-3 px-6 rounded-xl transition"
+              >
+                Return to Store
               </button>
             </div>
           </div>
